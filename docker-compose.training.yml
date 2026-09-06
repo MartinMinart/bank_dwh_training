@@ -12,7 +12,7 @@ services:
       - "55432:5432"
     volumes:
       - bank_dwh_training_data:/var/lib/postgresql/data
-      - ./01_init_bank_dwh.sql:/docker-entrypoint-initdb.d/01_init_bank_dwh.sql:ro
+      - ./Bases/01_init_bank_dwh.sql:/docker-entrypoint-initdb.d/01_init_bank_dwh.sql:ro  # 🆕 путь изменён
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U trainee -d bank_dwh_training"]
       interval: 5s
@@ -23,7 +23,7 @@ services:
   superset:
     build:
       context: .
-      dockerfile: Dockerfile.superset
+      dockerfile: Superset/Dockerfile.superset  # 🆕 путь изменён
     image: bank-dwh-training-superset
     container_name: bank-dwh-superset
     restart: unless-stopped
@@ -35,22 +35,15 @@ services:
     environment:
       SUPERSET_SECRET_KEY: "training-secret-key-change-me"
     volumes:
-      - superset_home:/app/superset_home
-    command: >
+      - ./Superset/superset_data:/app/superset_home  # 🆕 путь изменён
+      - ./Superset/superset_logs:/app/logs  # 🆕 путь изменён
+    command: |
       /bin/bash -c "
       superset db upgrade &&
-      superset fab create-admin
-        --username admin
-        --firstname Admin
-        --lastname User
-        --email admin@example.com
-        --password admin || true &&
+      superset fab create-admin --username admin --firstname Admin --lastname User --email admin@example.com --password admin || true &&
       superset init &&
       superset run -h 0.0.0.0 -p 8088
       "
 
 volumes:
-
   bank_dwh_training_data:
-
-  superset_home:

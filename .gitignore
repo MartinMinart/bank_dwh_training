@@ -1,4 +1,8 @@
-# Данные Superset (дашборды, подключения, настройки)
+# ================================
+# BANK DWH TRAINING - .gitignore
+# ================================
+
+# --- Superset ---
 superset_data/
 superset_logs/
 *.db
@@ -6,28 +10,35 @@ superset_logs/
 *.db-shm
 *.db-wal
 
-# Docker
+# --- Docker ---
 *.pid
 docker-compose.override.yml
+.dockerignore
 
-# Логи
+# --- Logs ---
 *.log
 logs/
 **/logs/
 
-# Системные файлы
+# --- System Files ---
 .DS_Store
 Thumbs.db
 *.tmp
 *.temp
+*.swp
+*.swo
+*~
 
-# VS Code
+# --- IDE ---
 .vscode/
-*.code-workspace
 .idea/
 *.iml
+*.code-workspace
+.project
+.classpath
+.settings/
 
-# Python
+# --- Python ---
 __pycache__/
 *.pyc
 *.pyo
@@ -39,21 +50,23 @@ __pycache__/
 dist/
 build/
 *.whl
+pip-log.txt
+pip-delete-this-directory.txt
 
-# Архивы
+# --- Archives ---
 *.zip
 *.tar.gz
 *.rar
 *.7z
+*.gz
 
-# Дополнительные исключения
-*.db.backup
-*.db-shm
-*.db-wal
-*.log
-logs/
-**/logs/
-.DS_Store
-.vscode/
-__pycache__/
-*.pyc
+# --- OS ---
+Desktop.ini
+$RECYCLE.BIN/
+
+# --- Secrets ---
+.env
+*.pem
+*.key
+*.crt
+secrets/

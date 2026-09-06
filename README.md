@@ -59,9 +59,100 @@ postgresql+psycopg2://trainee:trainee@postgres:5432/bank_dwh_training
 
 Внутри Docker Compose используется хост `postgres` и порт `5432`. Не используйте `localhost:55432` в Superset: это адрес для подключения с хоста.
 
+### 💾 Сохранение данных Superset
+
+Все дашборды, подключения и настройки Superset сохраняются в:
+Superset/superset_data/superset.db
+
+**Бэкап:**
+```bash
+cp Superset/superset_data/superset.db Superset/superset_data/superset.db.backup
+Восстановление из бэкапа:
+
+bash
+# Остановите Superset
+docker compose -f docker-compose.training.yml down
+
+# Восстановите файл
+cp Superset/superset_data/superset.db.backup Superset/superset_data/superset.db
+
+# Запустите заново
+docker compose -f docker-compose.training.yml up -d
+```
+
+# 🔄 Работа с Git
+## 📋 Стандартный цикл коммита
+
+```bash
+# 1. Проверьте статус изменений
+git status
+
+# 2. Добавьте все изменения (кроме superset_data/)
+git add .
+
+# 3. Проверьте, что добавлено
+git status
+
+# 4. Создайте коммит с сообщением
+git commit -m "Описание изменений"
+
+# 5. Отправьте в GitHub
+git push
+```
+
+## 📦 Что коммитить, а что игнорировать
+### ✅ Коммитить в Git:
+- Bases/*.sql и *.md — скрипты и задачи
+- docker-compose.training.yml — конфигурация
+- README.md — документация
+- Dockerfile.superset — сборка Superset
+- .gitignore — список игнорируемых файлов
+
+❌ НЕ коммитить (игнорировать):
+- Superset/superset_data/ — данные Superset (дашборды, подключения)
+- Superset/superset_logs/ — логи
+- *.db — любые базы данных
+
+## 📝 Проверка .gitignore
+### Убедитесь, что в .gitignore есть:
+
+```bash
+cat .gitignore
+# Должно быть:
+# superset_data/
+# superset_logs/
+# *.db
+```
+
+
 ### Проверка данных
 
 ```bash
+
+# 1. Статус контейнеров
+docker compose -f docker-compose.training.yml ps
+
+# 2. Проверка PostgreSQL (таблицы и данные)
+docker exec bank-dwh-training psql -U trainee -d bank_dwh_training -c "\dt src.*"
+docker exec bank-dwh-training psql -U trainee -d bank_dwh_training -c "SELECT COUNT(*) FROM src.contracts;"
+
+# 3. Проверка Superset
+curl http://localhost:8088/health
+docker logs bank-dwh-superset --tail 10
+
+# 4. Проверка данных Superset
+ls -lh Superset/superset_data/superset.db
+
+# 5. Проверка Git
+git status
+
+# Проверка таблиц всех
+docker exec bank-dwh-training psql -U trainee -d bank_dwh_training -c "\dt"
+
+# Проверка данных
+docker exec bank-dwh-training psql -U trainee -d bank_dwh_training -c "SELECT COUNT(*) FROM src.contracts;"
+
+
 # Список таблиц
 docker exec bank-dwh-training psql -U trainee -d bank_dwh_training -c "\dt src.*"
 
@@ -71,7 +162,6 @@ docker exec bank-dwh-training psql -U trainee -d bank_dwh_training -c "SELECT CO
 # Проверка ключевых таблиц и учебных сценариев
 docker exec bank-dwh-training psql -U trainee -d bank_dwh_training -c "SELECT 'daily_balances' AS table_name, COUNT(*) FROM src.daily_balances UNION ALL SELECT 'collections', COUNT(*) FROM src.collections UNION ALL SELECT 'loan_daily', COUNT(*) FROM dm.loan_daily;"
 ```
-
 ## Полезные команды
 
 ```bash
@@ -110,18 +200,54 @@ docker compose -f docker-compose.training.yml up -d --build
 - `dds.dim_product`, `dds.dim_branch`, `dds.dim_contract` — согласованные измерения;
 - `dm.loan_daily` — аналитическая витрина ежедневных остатков.
 
+
+┌─────────────────────────────────────────────────────────────┐
+│                        src (источники)                      │
+├───────────────┬───────────────┬───────────────┬────────────┤
+│ clients       │ products      │ branches      │ contracts  │
+│ payments      │ daily_balances│ abs_balances  │ collections│
+│ gl_balances   │ contract_versions                           │
+└───────────────┴───────────────┴───────────────┴────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────┐
+│                        dds (детальный слой)                 │
+├───────────────┬───────────────┬───────────────┬────────────┤
+│ dim_client    │ dim_product   │ dim_branch    │ dim_contract│
+│ (SCD2)        │               │               │ (SCD2)      │
+└───────────────┴───────────────┴───────────────┴────────────┘
+                              │
+                              ▼
+┌─────────────────────────────────────────────────────────────┐
+│                        dm (витрина)                         │
+├─────────────────────────────────────────────────────────────┤
+│ loan_daily                                                  │
+└─────────────────────────────────────────────────────────────┘
+
 В файле `02_tasks.md` находятся 36 задач пяти уровней сложности, а решения — в `03_answers.sql`.
 
 Не открывайте файл с ответами, пока не решите задачу самостоятельно.
 
 ## Правило тренировки
 
+### 🔧 Уровни задач
+-- База содержит 36 задач, разделённых на 5 уровней сложности:
+
+Уровень	Описание
+1.	Разминка (SELECT, JOIN, GROUP BY, HAVING)
+2.	Типовые паттерны (CASE, CTE, оконные функции, дедупликация)
+3.	DWH / DQ (orphan records, дубли, сверки, SCD2)
+4.	Близко к проекту (NPL-витрина, EXPLAIN ANALYZE)
+5.	Новые источники (трёхсторонняя сверка, скользящее среднее)
+Правило тренировки: перед написанием SQL проговаривай вслух:
+
+«Зерно результата — одна строка = договор. Проверяю, что после JOIN не будет фан-аута.»
+
 Перед написанием SQL проговаривайте зерно результата. Например:
 
 > «Зерно результата — одна строка = договор. Проверяю, что после JOIN не будет фан-аута».
 
 После запроса делайте контроль результата: проверяйте количество строк, уникальность ключа и ожидаемые границы значений.
-
 ## Диагностика
 
 ### Superset не подключается к PostgreSQL
@@ -154,3 +280,97 @@ docker logs bank-dwh-training | grep -i -E "error|fatal"
 ```
 
 После исправления SQL нужна полная переинициализация командой `docker compose ... down -v`.
+
+# 🔑 Решение проблем
+###❌ Не работают admin/admin в Superset
+#### Способ 1: Создать админа вручную
+
+```bash
+# 1. Зайдите в контейнер Superset
+docker exec -it bank-dwh-superset bash
+
+# 2. Создайте нового админа
+superset fab create-admin \
+  --username admin \
+  --firstname Admin \
+  --lastname User \
+  --email admin@example.com \
+  --password admin
+
+# 3. Инициализируйте Superset
+superset init
+
+# 4. Выйдите из контейнера
+exit
+
+# 5. Перезапустите Superset
+docker restart bank-dwh-superset
+```
+
+### Способ 2: Полный перезапуск с очисткой
+
+```bash
+# 1. Остановите всё и удалите том Superset
+docker compose -f docker-compose.training.yml down
+docker volume rm bank_dwh_training_superset_home
+
+# 2. Запустите заново
+docker compose -f docker-compose.training.yml up -d
+
+# 3. Подождите 30 секунд
+sleep 30
+
+# 4. Проверьте логи
+docker logs bank-dwh-superset --tail 30
+# ❌ Superset не видит PostgreSQL
+```
+
+Диагностика:
+
+```bash
+# Проверьте, что PostgreSQL доступен из Superset
+docker exec bank-dwh-superset getent hosts bank-dwh-training
+# Должен вернуть IP-адрес (например, 172.x.x.x)
+
+# Проверьте логи PostgreSQL на наличие ошибок
+docker logs bank-dwh-training | grep -i "error\|fatal"
+# Решение: убедитесь, что в SQLAlchemy URI используется хост postgres (не localhost и не bank-dwh-training).
+```
+
+#### ❌ Нет таблиц в базе данных
+#### Если команда \dt не показывает таблицы:
+
+```bash
+# Проверьте логи инициализации
+docker logs bank-dwh-training | grep -i "init\|error"
+## Возможная причина — ошибка в SQL-синтаксисе (например, extract()). Проверьте файл 01_init_bank_dwh.sql на наличие ошибок и перезапустите с очисткой:
+```
+
+```bash
+docker compose -f docker-compose.training.yml down -v
+docker compose -f docker-compose.training.yml up -d
+```
+
+❌ Потерял доступ к Superset (полный сброс)
+```bash
+# Остановите и удалите данные Superset
+docker compose -f docker-compose.training.yml down
+rm -rf Superset/superset_data/*
+docker compose -f docker-compose.training.yml up -d
+```
+
+📦 Бэкап всей системы
+```bash
+# Создайте архив
+tar -czf bank_dwh_backup_$(date +%Y%m%d).tar.gz \
+  Bases/ \
+  Superset/superset_data/ \
+  docker-compose.training.yml \
+  README.md
+```
+
+🔄 Восстановление из архива
+```bash
+tar -xzf bank_dwh_backup_20260101.tar.gz
+docker compose -f docker-compose.training.yml up -d
+```
