@@ -1,0 +1,59 @@
+# Данные Superset (дашборды, подключения, настройки)
+superset_data/
+superset_logs/
+*.db
+*.db.backup
+*.db-shm
+*.db-wal
+
+# Docker
+*.pid
+docker-compose.override.yml
+
+# Логи
+*.log
+logs/
+**/logs/
+
+# Системные файлы
+.DS_Store
+Thumbs.db
+*.tmp
+*.temp
+
+# VS Code
+.vscode/
+*.code-workspace
+.idea/
+*.iml
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
+*.whl
+
+# Архивы
+*.zip
+*.tar.gz
+*.rar
+*.7z
+
+# Дополнительные исключения
+*.db.backup
+*.db-shm
+*.db-wal
+*.log
+logs/
+**/logs/
+.DS_Store
+.vscode/
+__pycache__/
+*.pyc
