@@ -1,0 +1,115 @@
+erDiagram
+    clients {
+        bigint client_id PK
+        text source_system
+        text full_name
+        text segment
+        date birth_date
+        text region_code
+        timestamp updated_at
+    }
+
+    products {
+        int product_id PK
+        text product_name
+        text product_group
+        text currency_code
+        numeric base_rate
+    }
+
+    branches {
+        int branch_id PK
+        text branch_name
+        text region_code
+    }
+
+    contracts {
+        bigint contract_id PK
+        text contract_number
+        bigint client_id FK
+        int product_id FK
+        int branch_id FK
+        date issue_date
+        text status
+        numeric loan_amount
+        text currency_code
+        timestamp updated_at
+    }
+
+    payments {
+        bigint payment_id PK
+        bigint contract_id FK
+        date payment_date
+        date due_date
+        numeric amount
+        text payment_status
+    }
+
+    daily_balances {
+        date balance_date
+        bigint contract_id FK
+        numeric balance_amount
+        int overdue_days
+        numeric overdue_amount
+        numeric interest_rate
+    }
+
+    abs_balances {
+        date balance_date
+        bigint contract_id FK
+        numeric balance_amount
+    }
+
+    collections {
+        bigint contract_id FK
+        text stage
+        int overdue_days_at_stage
+        date promise_to_pay_date
+        numeric promise_amount
+        text contact_result
+        timestamp updated_at
+    }
+
+    gl_balances {
+        date gl_date
+        bigint contract_id FK
+        text gl_account
+        numeric balance_amount
+    }
+
+    dim_client {
+        bigint customer_sk PK
+        text customer_bk
+        text source_system
+        bigint source_client_id
+        text full_name
+        text segment
+        text region_code
+        date valid_from
+        date valid_to
+        boolean is_current
+    }
+
+    loan_daily {
+        date report_date
+        bigint contract_id FK
+        bigint client_id
+        int product_id
+        int branch_id
+        numeric balance_amount
+        int overdue_days
+        numeric overdue_amount
+        numeric interest_rate
+    }
+
+    clients ||--o{ contracts : "client_id"
+    products ||--o{ contracts : "product_id"
+    branches ||--o{ contracts : "branch_id"
+    contracts ||--o{ payments : "contract_id"
+    contracts ||--o{ daily_balances : "contract_id"
+    contracts ||--o{ abs_balances : "contract_id"
+    contracts ||--o{ collections : "contract_id"
+    contracts ||--o{ gl_balances : "contract_id"
+    clients ||--o{ dim_client : "SCD2"
+    contracts ||--o{ loan_daily : "сводка"
+    
