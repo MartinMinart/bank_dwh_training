@@ -1,0 +1,53 @@
+services:
+
+  postgres:
+    image: postgres:15
+    container_name: bank-dwh-training
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: bank_dwh_training
+      POSTGRES_USER: trainee
+      POSTGRES_PASSWORD: trainee
+    ports:
+      - "55432:5432"
+    volumes:
+      - bank_dwh_training_data:/var/lib/postgresql/data
+      - ./01_init_bank_dwh.sql:/docker-entrypoint-initdb.d/01_init_bank_dwh.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U trainee -d bank_dwh_training"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  superset:
+    image: apache/superset:latest
+    container_name: bank-dwh-superset
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8088:8088"
+    environment:
+      SUPERSET_SECRET_KEY: "training-secret-key-change-me"
+    volumes:
+      - superset_home:/app/superset_home
+    command: >
+      /bin/bash -c "
+      superset db upgrade &&
+      superset fab create-admin
+        --username admin
+        --firstname Admin
+        --lastname User
+        --email admin@example.com
+        --password admin || true &&
+      superset init &&
+      superset run -h 0.0.0.0 -p 8088
+      "
+
+volumes:
+
+  bank_dwh_training_data:
+
+  superset_home:
