@@ -223,7 +223,7 @@ SELECT
     c.contract_id,
     round(GREATEST(
         0,
-        c.loan_amount - ((extract(day from d.balance_date - date '2025-01-01')::int * 137 + c.contract_id * 17) % greatest(c.loan_amount::int, 1))
+        c.loan_amount - (((d.balance_date - DATE '2025-01-01') * 137 + c.contract_id * 17) % greatest(c.loan_amount::int, 1))
     )::numeric, 2),
     CASE
         WHEN c.contract_id % 17 = 0 THEN 120
@@ -266,8 +266,9 @@ SELECT
     END AS stage,
     b.overdue_days AS overdue_days_at_stage,
     CASE
-        WHEN c.contract_id % 13 = 0 THEN date '2026-09-05'
-        WHEN c.contract_id % 17 = 0 THEN date '2026-09-10'
+        WHEN c.contract_id % 13 = 0 THEN date '2026-08-20'  -- просрочено
+        WHEN c.contract_id % 17 = 0 THEN date '2026-09-10'  -- ещё не наступило
+        WHEN c.contract_id % 19 = 0 THEN date '2026-08-25'  -- просрочено
         ELSE NULL
     END AS promise_to_pay_date,
     CASE
@@ -290,7 +291,7 @@ WHERE b.balance_date = date '2026-08-31'
   AND c.contract_id % 4 <> 0;  -- only ~75% of overdue contracts have a collection record
 
 -- GL balances for 2026-08-31. Deliberate discrepancies vs ABS and mart for 3-way reconciliation.
--- gl_account: 30101 - loan principal, 30102 - overdue principal, 30103 - accrued interest.
+-- gl_account: 30101 - loan principal, 30102 - overdue principal.
 INSERT INTO src.gl_balances
 SELECT
     date '2026-08-31',

@@ -21,7 +21,10 @@ services:
       start_period: 10s
 
   superset:
-    image: apache/superset:latest
+    build:
+      context: .
+      dockerfile: Dockerfile.superset
+    image: bank-dwh-training-superset
     container_name: bank-dwh-superset
     restart: unless-stopped
     depends_on:
