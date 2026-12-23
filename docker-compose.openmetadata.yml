@@ -175,7 +175,9 @@ services:
     image: openmetadata/ingestion:1.10.0
     container_name: openmetadata-ingestion
     restart: "no"
-    command: ["sleep", "infinity"]
+    entrypoint: ["sleep", "infinity"]
+    environment:
+      FERNET_KEY: "jJ/9sz0g0OHxsfxOoSfdFdmk3ysNmPRnH3TUAbz3IHA="
     depends_on:
       openmetadata-server:
         condition: service_healthy
