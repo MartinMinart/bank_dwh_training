@@ -1,0 +1,157 @@
+# ============================================================
+# docker-compose.airflow.yml
+# ============================================================
+# Назначение: Airflow 2.10.0 + dbt-проект для тренировочной базы
+# bank_dwh_training.
+#
+# Запуск (основной стек уже должен быть поднят — нужна сеть
+# bank_dwh_training_default и контейнер postgres):
+#   docker compose -f docker-compose.training.yml \
+#     -f docker-compose.openmetadata.yml \
+#     -f docker-compose.airflow.yml up -d
+#
+# Файл НЕ меняет docker-compose.training.yml и не смешивает БД:
+#   - postgres (bank_dwh_training) — источник, порт 55432:5432;
+#   - openmetadata-postgres — метаданные OpenMetadata;
+#   - airflow-postgres — только метаданные Airflow (порты не публикуются).
+#
+# Порты 8585 (OpenMetadata) и 55432 (PostgreSQL) НЕ публикуются.
+# Версии образов закреплены явными тегами (правило проекта: не latest).
+# ============================================================
+
+# Общие настройки для webserver, scheduler и init.
+x-airflow-common: &airflow-common
+  image: apache/airflow:2.10.0
+  environment: &airflow-env
+    # --- База метаданных самого Airflow ---
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@airflow-postgres:5432/airflow
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    # Тренировочный ключ шифрования соединений Airflow (не для production)
+    AIRFLOW__CORE__FERNET_KEY: "46BKtVLc2Zx7dG8m5z1q3X9e2V8s7dG6fH4jK2lM3nO="
+    AIRFLOW__WEBSERVER__SECRET_KEY: "training-airflow-secret-key-change-me"
+    # --- Доступ к источнику и OpenMetadata из DAG ---
+    POSTGRES_HOST: postgres
+    POSTGRES_PORT: "5432"
+    POSTGRES_DB: ${POSTGRES_DB:-bank_dwh_training}
+    POSTGRES_USER: ${POSTGRES_USER:-trainee}
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-trainee}
+    # JWT-токен OpenMetadata для задачи om_ingest (берётся из .env хоста)
+    OM_JWT_TOKEN: ${OM_JWT_TOKEN:-}
+    DBT_PROFILES_DIR: ${DBT_PROFILES_DIR:-/opt/airflow/dbt}
+    # Учётка администратора Airflow для airflow-init
+    AIRFLOW_ADMIN_USER: ${AIRFLOW_ADMIN_USER:-admin}
+    AIRFLOW_ADMIN_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD:-admin}
+  volumes:
+    - ./airflow/dags:/opt/airflow/dags
+    - ./airflow/logs:/opt/airflow/logs
+    - ./dbt_project:/opt/airflow/dbt
+    # Конфиг ingestion и DQ-тесты OpenMetadata (только чтение) —
+    # нужны задаче om_ingest (metadata ingest -c /ingestion/...).
+    - ./openmetadata/ingestion:/ingestion:ro
+    - ./openmetadata/tests:/tests:ro
+  networks:
+    - bank-dwh-net
+
+services:
+
+  # ----------------------------------------------------------
+  # PostgreSQL для метаданных Airflow.
+  # Порты наружу НЕ публикуются. Отдельная БД, не связана
+  # с postgres (источник) и openmetadata-postgres.
+  # ----------------------------------------------------------
+  airflow-postgres:
+    image: postgres:13
+    container_name: airflow-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+    volumes:
+      - airflow_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U airflow -d airflow"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - bank-dwh-net
+
+  # ----------------------------------------------------------
+  # One-shot инициализация Airflow: миграция БД + создание
+  # администратора (по умолчанию admin/admin, см. .env.example).
+  # ----------------------------------------------------------
+  airflow-init:
+    <<: *airflow-common
+    container_name: airflow-init
+    restart: "no"
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        set -e
+        airflow db migrate
+        airflow users create \
+          --username "${AIRFLOW_ADMIN_USER:-admin}" \
+          --password "${AIRFLOW_ADMIN_PASSWORD:-admin}" \
+          --firstname Admin \
+          --lastname User \
+          --role Admin \
+          --email admin@example.com
+    depends_on:
+      airflow-postgres:
+        condition: service_healthy
+
+  # ----------------------------------------------------------
+  # Веб-сервер Airflow (UI/API). Публикуется только 8080.
+  # ----------------------------------------------------------
+  airflow-webserver:
+    <<: *airflow-common
+    container_name: airflow-webserver
+    restart: unless-stopped
+    command: webserver
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+    depends_on:
+      airflow-postgres:
+        condition: service_healthy
+      airflow-init:
+        condition: service_completed_successfully
+
+  # ----------------------------------------------------------
+  # Планировщик Airflow.
+  # TODO: образ apache/airflow:2.10.0 не содержит пакетов
+  #   dbt-postgres и openmetadata-ingestion (CLI `dbt`, `metadata`).
+  #   Пока задачи DAG выполнятся только после установки этих
+  #   пакетов (кастомный образ или _PIP_ADDITIONAL_REQUIREMENTS).
+  #   Версии пакетов не угадываются — требует решения.
+  # ----------------------------------------------------------
+  airflow-scheduler:
+    <<: *airflow-common
+    container_name: airflow-scheduler
+    restart: unless-stopped
+    command: scheduler
+    depends_on:
+      airflow-postgres:
+        condition: service_healthy
+      airflow-init:
+        condition: service_completed_successfully
+
+volumes:
+  # Данные PostgreSQL метаданных Airflow
+  airflow_pg_data:
+
+networks:
+  # Общая сеть с тренировочным стеком (см. docker-compose.openmetadata.yml).
+  # Создаётся при запуске docker-compose.training.yml, здесь только external.
+  bank-dwh-net:
+    name: bank_dwh_training_default
+    external: true
