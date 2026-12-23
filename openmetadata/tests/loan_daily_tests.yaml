@@ -64,7 +64,8 @@ processor:
             value: "0"
 
       # 4. Кастомный SQL-тест: сверка витрины dm.loan_daily с эталоном
-      #    src.abs_balances на отчётную дату 2026-08-31.
+      #    src.abs_balances на последнюю отчётную дату
+      #    (MAX(balance_date) из src.abs_balances — без хардкода даты).
       #    Запрос возвращает НАРУШЕНИЯ; 0 строк = тест пройден.
       #    Ловит три класса дефектов:
       #      - пропавшие в витрине договоры (есть в ABS, нет в mart);
@@ -89,7 +90,7 @@ processor:
                       COUNT(*)            AS rows_cnt,
                       MAX(balance_amount) AS mart_amount
                   FROM dm.loan_daily
-                  WHERE report_date = DATE '2026-08-31'
+                  WHERE report_date = (SELECT MAX(balance_date) FROM src.abs_balances)
                   GROUP BY contract_id
               ),
               abs AS (
@@ -97,7 +98,7 @@ processor:
                       contract_id,
                       balance_amount AS abs_amount
                   FROM src.abs_balances
-                  WHERE balance_date = DATE '2026-08-31'
+                  WHERE balance_date = (SELECT MAX(balance_date) FROM src.abs_balances)
               )
               SELECT
                   COALESCE(m.contract_id, a.contract_id) AS contract_id,
