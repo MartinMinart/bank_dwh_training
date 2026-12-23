@@ -6,7 +6,7 @@
 - Проверять YAML через `py -3 -c "import yaml; yaml.safe_load(open('...'))"`.
 
 ## Что нельзя
-- Запускать `docker`, `docker compose`, `psql`, `airflow`, `dbt`.
+- Запускать `docker`, `docker compose`, `psql`, `airflow`, `dbt`. Можно только  в codespace githab или по разрешению.
 - Запускать `pip` и код проекта. Для валидации YAML допустим только
   `py -3 -c "import yaml; yaml.safe_load(...)"` (в этой среде `python` —
   заглушка Windows Store, рабочий раннер — `py -3`).

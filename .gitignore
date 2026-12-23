@@ -76,3 +76,9 @@ $RECYCLE.BIN/
 *.key
 *.crt
 secrets/
+
+# --- Airflow/dbt артефакты ---
+airflow/logs/
+dbt_project/target/
+dbt_project/logs/
+dbt_project/dbt_packages/

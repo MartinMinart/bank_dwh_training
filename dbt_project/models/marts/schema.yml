@@ -1,0 +1,24 @@
+version: 2
+
+sources:
+  - name: dm
+    schema: dm
+    tables:
+      - name: loan_daily
+        columns:
+          - name: report_date
+            tests:
+              - not_null
+          - name: balance_amount
+            tests:
+              - not_null
+
+models:
+  - name: dm_loan_daily
+    columns:
+      - name: balance_date
+        tests:
+          - not_null
+      - name: balance_amount
+        tests:
+          - not_null

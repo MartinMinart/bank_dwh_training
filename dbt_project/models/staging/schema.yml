@@ -1,0 +1,32 @@
+version: 2
+
+sources:
+  - name: src
+    schema: src
+    tables:
+      - name: contracts
+        columns:
+          - name: contract_id
+            tests:
+              - not_null
+              - unique
+      - name: payments
+        columns:
+          - name: payment_id
+            tests:
+              - not_null
+              - unique
+
+models:
+  - name: stg_contracts
+    columns:
+      - name: contract_id
+        tests:
+          - not_null
+          - unique
+  - name: stg_payments
+    columns:
+      - name: payment_id
+        tests:
+          - not_null
+          - unique

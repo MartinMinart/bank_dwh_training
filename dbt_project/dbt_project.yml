@@ -1,0 +1,6 @@
+name: bank_dwh_training
+version: 1.0.0
+config-version: 2
+profile: bank_dwh_training
+model-paths: ["models"]
+test-paths: ["tests"]

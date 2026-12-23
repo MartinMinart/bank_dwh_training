@@ -87,11 +87,15 @@ services:
     <<: *airflow-common
     container_name: airflow-init
     restart: "no"
+    user: "0:0"
     entrypoint: /bin/bash
     command:
       - -c
       - |
         set -e
+        mkdir -p /opt/airflow/logs/scheduler
+        chown -R 50000:0 /opt/airflow/logs
+        chmod -R g=u /opt/airflow/logs
         airflow db migrate
         airflow users create \
           --username "${AIRFLOW_ADMIN_USER:-admin}" \
@@ -99,7 +103,7 @@ services:
           --firstname Admin \
           --lastname User \
           --role Admin \
-          --email admin@example.com
+          --email admin@example.com || true
     depends_on:
       airflow-postgres:
         condition: service_healthy

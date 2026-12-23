@@ -208,7 +208,28 @@ exit
 docker restart bank-dwh-superset
 ```
 
-## 8. Работа с Git
+## 8. Airflow + dbt
+
+Airflow запускает dbt-модели и может запускать ingestion метаданных OpenMetadata.
+
+Поднять все стеки:
+
+```bash
+docker compose -f docker-compose.training.yml -f docker-compose.openmetadata.yml -f docker-compose.airflow.yml up -d
+```
+
+Запустить DAG:
+
+```bash
+docker compose -f docker-compose.airflow.yml exec airflow-webserver airflow dags trigger bank_dwh_pipeline
+```
+
+Проверить lineage в OpenMetadata: откройте **UI → Explore → Lineage**.
+> TODO: lineage из dbt ещё не настроен. Для полного lineage нужна отдельная интеграция dbt с OpenMetadata и ingestion lineage.
+
+Краткая инструкция по локальному запуску dbt: [dbt_project/README.md](dbt_project/README.md).
+
+## 9. Работа с Git
 
 ```bash
 # Забрать изменения
@@ -223,7 +244,7 @@ git push
 
 Перед началом работы делайте `git pull origin main`. При конфликте откройте файлы, удалите маркеры `<<<<<<<` / `=======` / `>>>>>>>`, оставьте нужную версию, затем снова `git add .`, `git commit`, `git push`. Не коммитьте `examples/`, `_Reports/`, `report.ps1`, `.kilo/`, `.env` и `*.db` — они перечислены в `.gitignore`.
 
-## 9. Документация
+## 10. Документация
 
 | Документ | Содержание |
 |---|---|
