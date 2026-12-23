@@ -364,6 +364,55 @@ docker compose -f docker-compose.training.yml up -d --build
 
 Последняя команда `down -v` удаляет volumes этой тренировочной базы.
 
+## Документация
+
+| Документ | Содержание |
+|---|---|
+| [docs/DATA_GOVERNANCE.md](docs/DATA_GOVERNANCE.md) | Управление данными: принципы, роли, домены, процессы, data lineage, data contract для `src.contracts`, `src.payments`, `dm.loan_daily` |
+| [docs/DATA_QUALITY.md](docs/DATA_QUALITY.md) | Правила качества данных: измерения, обязательные поля, коды и диапазоны, намеренные дефекты, SQL-проверки |
+| [docs/GLOSSARY.md](docs/GLOSSARY.md) | Словарь терминов: таблицы, поля, DWH, SQL, DQ, OpenMetadata, банковская предметная область |
+| [docs/AUDIT.md](docs/AUDIT.md) | Аудит проекта и план улучшений |
+| [openmetadata/README.md](openmetadata/README.md) | Стек OpenMetadata: запуск, ingestion, DQ-тесты, UI |
+| [Bases/ER_DIAGRAM.md](Bases/ER_DIAGRAM.md) | ER-диаграмма и логические связи (FK в БД не объявлены намеренно) |
+
+## OpenMetadata
+
+Каталог метаданных, ingestion из PostgreSQL, DQ-тесты и lineage для этого проекта
+живут в отдельном стеке Docker Compose и не меняют тренировочную базу.
+
+- Подробная инструкция: [openmetadata/README.md](openmetadata/README.md)
+- Конфигурация стека: `docker-compose.openmetadata.yml`
+- Настройка ingestion: `openmetadata/ingestion/postgres_metadata.yaml`
+- DQ-тесты витрины: `openmetadata/tests/loan_daily_tests.yaml`
+- Комментарии к таблицам и колонкам: `Bases/04_metadata.sql`
+
+Коротко:
+
+```bash
+# 1. Основной стек должен быть уже запущен (нужен контейнер postgres)
+docker compose -f docker-compose.training.yml up -d
+
+# 2. Поднять OpenMetadata
+docker compose -f docker-compose.openmetadata.yml up -d
+
+# 3. Залить комментарии к таблицам и колонкам (для Description в каталоге)
+docker exec -i bank-dwh-training psql -U trainee -d bank_dwh_training < Bases/04_metadata.sql
+
+# 4. Запустить ingestion метаданных
+docker compose -f docker-compose.openmetadata.yml exec openmetadata-ingestion \
+  metadata ingest -c /ingestion/postgres_metadata.yaml
+
+# 5. Запустить DQ-тесты
+docker compose -f docker-compose.openmetadata.yml exec openmetadata-ingestion \
+  metadata test -c /tests/loan_daily_tests.yaml
+```
+
+UI: <http://localhost:8585> (`admin@open-metadata.org` / `admin`).
+Путь в интерфейсе: **Databases → bank_dwh_training → dm.loan_daily → Data Quality**.
+
+> TODO: команды выше не проверялись запуском (по правилам задачи Docker не запускается).
+> Если образы OpenMetadata 1.10.0 не подтягиваются с Docker Hub — см. примечание в `openmetadata/README.md`.
+
 ## Схема
 
 - `src.clients` — клиенты;

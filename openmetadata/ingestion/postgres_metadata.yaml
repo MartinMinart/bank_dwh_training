@@ -1,0 +1,74 @@
+# ============================================================
+# openmetadata/ingestion/postgres_metadata.yaml
+# ============================================================
+# Описание workflow ingestion метаданных из тренировочной базы
+# bank_dwh_training (PostgreSQL) в OpenMetadata.
+#
+# Запуск (из контейнера openmetadata-ingestion):
+#   docker compose -f docker-compose.openmetadata.yml \
+#     exec -e OM_JWT_TOKEN="$OM_JWT_TOKEN" openmetadata-ingestion \
+#     metadata ingest -c /ingestion/postgres_metadata.yaml
+#
+# Как получить OM_JWT_TOKEN — см. openmetadata/README.md.
+# Формат проверен по официальному примеру 1.10.0:
+#   ingestion/src/metadata/examples/workflows/postgres.yaml
+# ============================================================
+
+source:
+  # Тип коннектора-источника
+  type: postgres
+  # Имя сервиса в каталоге OpenMetadata (Databases → bank_dwh_training)
+  serviceName: bank_dwh_training
+  serviceConnection:
+    config:
+      # Тип подключения (значение из схемы postgresConnection.json)
+      type: Postgres
+      # Хост и порт ВНУТРИ docker-сети: имя сервиса из docker-compose.training.yml
+      hostPort: postgres:5432
+      database: bank_dwh_training
+      username: trainee
+      # В 1.10 базовая парольная авторизация задаётся вложенным объектом
+      authType:
+        password: trainee
+  sourceConfig:
+    config:
+      # Пайплайн «метаданные БД»: схемы, таблицы, колонки, типы, комментарии
+      type: DatabaseMetadata
+      includeTables: true
+      includeViews: true
+      markDeletedTables: true
+      # Фильтр схем: берём только слои проекта (SPEC: src, dds, dm).
+      # TODO: в PostgreSQL-коннекторе OpenMetadata полное имя схемы выглядит
+      #   как "<database>.<schema>" (например bank_dwh_training.dm).
+      #   Чтобы не зависеть от этой детали, перечислены оба варианта записи:
+      #   короткий (как в SPEC) и полный. Проверить итог в UI:
+      #   Databases → bank_dwh_training → должно быть 3 схемы (src, dds, dm).
+      schemaFilterPattern:
+        includes:
+          - src
+          - dds
+          - dm
+          - bank_dwh_training.src
+          - bank_dwh_training.dds
+          - bank_dwh_training.dm
+        excludes:
+          - information_schema.*
+          - pg_catalog.*
+          - public.*
+
+sink:
+  # Публикация метаданных в REST API OpenMetadata
+  type: metadata-rest
+  config: {}
+
+workflowConfig:
+  openMetadataServerConfig:
+    # Адрес API внутри docker-сети (НЕ localhost)
+    hostPort: http://openmetadata-server:8585/api
+    authProvider: openmetadata
+    securityConfig:
+      # JWT-токен берётся из переменной окружения процесса (подстановка
+      # выполняется ingestion-ом через os.path.expandvars).
+      # TODO: если удобнее хранить токен в файле — указать путь к файлу
+      #   вместо значения переменной.
+      jwtToken: ${OM_JWT_TOKEN}

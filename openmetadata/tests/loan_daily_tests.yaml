@@ -1,0 +1,125 @@
+# ============================================================
+# openmetadata/tests/loan_daily_tests.yaml
+# ============================================================
+# DQ-тесты для витрины dm.loan_daily (PostgreSQL, bank_dwh_training).
+#
+# Запуск (из контейнера openmetadata-ingestion):
+#   docker compose -f docker-compose.openmetadata.yml \
+#     exec -e OM_JWT_TOKEN="$OM_JWT_TOKEN" openmetadata-ingestion \
+#     metadata test -c /tests/loan_daily_tests.yaml
+#
+# Формат — TestSuiteWorkflow (source / processor / sink / workflowConfig),
+# проверен по официальному примеру 1.10.0:
+#   ingestion/src/metadata/examples/workflows/test_suite.yaml
+#
+# ВАЖНО (учебный момент): в dm.loan_daily намеренно оставлены дефекты
+#   (удалены строки с contract_id % 257 = 0, продублированы строки
+#   с contract_id % 503 = 0, а в src.abs_balances есть расхождение +250
+#   для contract_id % 113 = 0). Поэтому тесты row count и сверки
+#   ДОЛЖНЫ падать — это и есть демонстрация DQ.
+#
+# TODO: в SPEC.md колонка суммы названа total_amount, в реальной схеме
+#   она называется balance_amount (см. Bases/01_init_bank_dwh.sql).
+#   Здесь используется фактическое имя balance_amount.
+# ============================================================
+
+source:
+  # Источник типа TestSuite: тесты привязываются к таблице по её FQN
+  type: TestSuite
+  serviceName: bank_dwh_training
+  sourceConfig:
+    config:
+      type: TestSuite
+      # FQN таблицы: service.database.schema.table
+      entityFullyQualifiedName: bank_dwh_training.bank_dwh_training.dm.loan_daily
+
+processor:
+  # Встроенный ORM-раннер DQ-тестов (не требует Airflow)
+  type: orm-test-runner
+  config:
+    testCases:
+
+      # 1. В витрине должна быть хотя бы одна строка.
+      - name: loan_daily_row_count_min_1
+        description: "Витрина dm.loan_daily не должна быть пустой (минимум 1 строка)"
+        testDefinitionName: tableRowCountToBeBetween
+        parameterValues:
+          - name: minValue
+            value: "1"
+
+      # 2. Отчётная дата обязательна к заполнению.
+      - name: loan_daily_report_date_not_null
+        description: "report_date не должен содержать NULL"
+        testDefinitionName: columnValuesToBeNotNull
+        columnName: report_date
+
+      # 3. Остаток не может быть отрицательным
+      #    (SPEC: total_amount >= 0; в схеме колонка balance_amount).
+      - name: loan_daily_balance_amount_non_negative
+        description: "balance_amount (в SPEC — total_amount) должен быть >= 0"
+        testDefinitionName: columnValuesToBeBetween
+        columnName: balance_amount
+        parameterValues:
+          - name: minValue
+            value: "0"
+
+      # 4. Кастомный SQL-тест: сверка витрины dm.loan_daily с эталоном
+      #    src.abs_balances на отчётную дату 2026-08-31.
+      #    Запрос возвращает НАРУШЕНИЯ; 0 строк = тест пройден.
+      #    Ловит три класса дефектов:
+      #      - пропавшие в витрине договоры (есть в ABS, нет в mart);
+      #      - лишние договоры (есть в mart, нет в ABS);
+      #      - дубли в витрине (rows_cnt <> 1);
+      #      - расхождение суммы остатка.
+      - name: loan_daily_vs_abs_reconciliation
+        description: "Сверка dm.loan_daily с src.abs_balances: расхождения по сумме, дубли и пропуски"
+        testDefinitionName: tableCustomSQLQuery
+        parameterValues:
+          - name: strategy
+            value: "ROWS"
+          - name: operator
+            value: "<="
+          - name: threshold
+            value: "0"
+          - name: sqlExpression
+            value: |
+              WITH mart AS (
+                  SELECT
+                      contract_id,
+                      COUNT(*)            AS rows_cnt,
+                      MAX(balance_amount) AS mart_amount
+                  FROM dm.loan_daily
+                  WHERE report_date = DATE '2026-08-31'
+                  GROUP BY contract_id
+              ),
+              abs AS (
+                  SELECT
+                      contract_id,
+                      balance_amount AS abs_amount
+                  FROM src.abs_balances
+                  WHERE balance_date = DATE '2026-08-31'
+              )
+              SELECT
+                  COALESCE(m.contract_id, a.contract_id) AS contract_id,
+                  m.rows_cnt,
+                  m.mart_amount,
+                  a.abs_amount,
+                  COALESCE(m.mart_amount, 0) - COALESCE(a.abs_amount, 0) AS delta
+              FROM mart m
+              FULL OUTER JOIN abs a ON a.contract_id = m.contract_id
+              WHERE m.contract_id IS NULL          -- пропущено в витрине
+                 OR a.contract_id IS NULL          -- лишнее в витрине
+                 OR m.rows_cnt <> 1                -- дубль в витрине
+                 OR m.mart_amount <> a.abs_amount  -- расхождение суммы
+
+sink:
+  type: metadata-rest
+  config: {}
+
+workflowConfig:
+  openMetadataServerConfig:
+    hostPort: http://openmetadata-server:8585/api
+    authProvider: openmetadata
+    securityConfig:
+      # Токен берётся из переменной окружения (см. openmetadata/README.md)
+      jwtToken: ${OM_JWT_TOKEN}

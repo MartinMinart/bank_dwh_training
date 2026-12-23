@@ -1,0 +1,281 @@
+# ================================================================
+# DOCKER COMPOSE - АНАЛИТИЧЕСКИЙ СТЕК
+# ================================================================
+# Версия формата docker-compose (используем 3.8 для совместимости)
+version: '3.8'
+
+# ================================================================
+# СЕРВИСЫ (КОНТЕЙНЕРЫ)
+# ================================================================
+services:
+
+  # ==============================================================
+  # 1. БАЗЫ ДАННЫХ
+  # ==============================================================
+
+  # ---------- POSTGRESQL (Основная БД) ----------
+  # Назначение: Хранит все данные для аналитики кредитных рисков
+  # Порт: 5433 (внешний) -> 5432 (внутренний)
+  # Пароль: postgres123 (из .env)
+  postgres:
+    image: postgres:15                    # Образ PostgreSQL 15
+    container_name: postgres              # Имя контейнера
+    restart: unless-stopped               # Автоматический перезапуск при сбое
+    environment:                          # Переменные окружения
+      POSTGRES_USER: ${POSTGRES_USER}     # Имя пользователя (из .env)
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}  # Пароль (из .env)
+      POSTGRES_DB: ${POSTGRES_DB}         # Имя БД по умолчанию (из .env)
+    ports:
+      - "${POSTGRES_PORT}:5432"           # Проброс портов: хост:контейнер
+    volumes:
+      - postgres_data:/var/lib/postgresql/data  # Сохраняем данные на диске
+    healthcheck:                          # Проверка здоровья контейнера
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      interval: 10s                       # Проверять каждые 10 секунд
+      timeout: 5s                         # Таймаут ожидания ответа 5 секунд
+      retries: 5                          # Количество попыток до статуса unhealthy
+    networks:
+      - ai-net                           # Подключаем к общей сети
+
+  # ---------- POSTGRESQL (Для Airflow) ----------
+  # Назначение: Хранит метаданные Airflow (задачи, логи, настройки)
+  # Порт: 5434 (внешний) -> 5432 (внутренний)
+  # Пароль: airflow (из .env)
+  airflow-postgres:
+    image: postgres:13                    # Используем версию 13 (совместимость с Airflow)
+    container_name: airflow-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${AIRFLOW_DB_USER}
+      POSTGRES_PASSWORD: ${AIRFLOW_DB_PASSWORD}
+      POSTGRES_DB: ${AIRFLOW_DB}
+    ports:
+      - "${AIRFLOW_DB_PORT}:5432"
+    volumes:
+      - airflow_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${AIRFLOW_DB_USER}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ai-net
+
+  # ==============================================================
+  # 2. АНАЛИТИКА И ВИЗУАЛИЗАЦИЯ
+  # ==============================================================
+
+  # ---------- METABASE ----------
+  # Назначение: Создание дашбордов и визуализация данных через SQL
+  # Порт: 3030 (внешний) -> 3000 (внутренний)
+  # URL: http://localhost:3030
+  metabase:
+    image: metabase/metabase:latest
+    container_name: metabase
+    ports:
+      - "${METABASE_PORT}:3000"
+    volumes:
+      - metabase_data:/metabase.db       # Храним настройки Metabase
+    depends_on:                          # Зависит от PostgreSQL (ждем пока встанет)
+      postgres:
+        condition: service_healthy
+    networks:
+      - ai-net
+
+  # ---------- GRAFANA ----------
+  # Назначение: Мониторинг метрик и алерты в реальном времени
+  # Порт: 3000 (внешний) -> 3000 (внутренний)
+  # URL: http://localhost:3000 (admin/admin)
+  grafana:
+    image: grafana/grafana:latest
+    container_name: grafana
+    ports:
+      - "${GRAFANA_PORT}:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+    networks:
+      - ai-net
+
+  # ==============================================================
+  # 3. ОРКЕСТРАЦИЯ (AIRFLOW)
+  # ==============================================================
+
+  # ---------- AIRFLOW WEBSERVER ----------
+  # Назначение: Веб-интерфейс для управления DAG-ами
+  # Порт: 8080 (внешний) -> 8080 (внутренний)
+  # URL: http://localhost:8080
+  # Логин/пароль: admin/admin
+  airflow-webserver:
+    image: apache/airflow:2.10.0
+    container_name: airflow-webserver
+    depends_on:
+      airflow-postgres:
+        condition: service_healthy
+    environment:
+      # Используем LocalExecutor (запускает задачи локально)
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      # Строка подключения к БД для метаданных
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${AIRFLOW_DB_USER}:${AIRFLOW_DB_PASSWORD}@airflow-postgres/${AIRFLOW_DB}
+      # Включаем ролевую модель доступа
+      AIRFLOW__WEBSERVER__RBAC: "True"
+      # Секретный ключ для сессий (в продакшене должен быть сложный!)
+      AIRFLOW__WEBSERVER__SECRET_KEY: "secret-key"
+      # Не загружать примеры DAG-ов
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+    command: webserver                    # Запускаем веб-сервер
+    ports:
+      - "${AIRFLOW_PORT}:8080"
+    volumes:
+      # Монтируем папки с хоста в контейнер
+      - ./airflow/dags:/opt/airflow/dags       # Ваши DAG-файлы
+      - ./airflow/logs:/opt/airflow/logs       # Логи выполнения
+      - ./airflow/plugins:/opt/airflow/plugins # Плагины
+    networks:
+      - ai-net
+
+  # ---------- AIRFLOW SCHEDULER ----------
+  # Назначение: Планировщик - следит за расписанием и запускает DAG-и
+  # Не имеет внешнего порта (работает в фоне)
+  airflow-scheduler:
+    image: apache/airflow:2.10.0
+    container_name: airflow-scheduler
+    depends_on:
+      airflow-postgres:
+        condition: service_healthy
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${AIRFLOW_DB_USER}:${AIRFLOW_DB_PASSWORD}@airflow-postgres/${AIRFLOW_DB}
+      AIRFLOW__WEBSERVER__RBAC: "True"
+      AIRFLOW__WEBSERVER__SECRET_KEY: "secret-key"
+      AIRFLOW__CORE__LOAD_EXAMPLES: "False"
+    command: scheduler                    # Запускаем планировщик
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags
+      - ./airflow/logs:/opt/airflow/logs
+      - ./airflow/plugins:/opt/airflow/plugins
+    networks:
+      - ai-net
+
+  # ---------- AIRFLOW INIT ----------
+  # Назначение: Одноразовый контейнер для инициализации БД
+  # Запускается только при первом старте и завершается
+  airflow-init:
+    image: apache/airflow:2.10.0
+    container_name: airflow-init
+    depends_on:
+      airflow-postgres:
+        condition: service_healthy
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${AIRFLOW_DB_USER}:${AIRFLOW_DB_PASSWORD}@airflow-postgres/${AIRFLOW_DB}
+    command: db init                     # Инициализирует схему БД
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags
+      - ./airflow/logs:/opt/airflow/logs
+      - ./airflow/plugins:/opt/airflow/plugins
+    networks:
+      - ai-net
+
+  # ==============================================================
+  # 4. ВИЗУАЛЬНАЯ РАЗРАБОТКА (LOW-CODE)
+  # ==============================================================
+
+  # ---------- N8N ----------
+  # Назначение: Визуальный конструктор workflows для интеграций
+  # Порт: 5678 (внешний) -> 5678 (внутренний)
+  # URL: http://localhost:5678 (admin/admin)
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: n8n
+    ports:
+      - "${N8N_PORT}:5678"
+    environment:
+      N8N_BASIC_AUTH_ACTIVE: "true"
+      N8N_BASIC_AUTH_USER: ${N8N_BASIC_AUTH_USER}
+      N8N_BASIC_AUTH_PASSWORD: ${N8N_BASIC_AUTH_PASSWORD}
+      N8N_HOST: "localhost"
+      N8N_PORT: "5678"
+      N8N_PROTOCOL: "http"
+      WEBHOOK_URL: "http://localhost:5678/"
+    volumes:
+      - n8n_data:/home/node/.n8n
+    networks:
+      - ai-net
+
+  # ---------- NODE-RED ----------
+  # Назначение: IoT и потоковая обработка данных
+  # Порт: 1880 (внешний) -> 1880 (внутренний)
+  # URL: http://localhost:1880 (без пароля)
+  node-red:
+    image: nodered/node-red:latest
+    container_name: node-red
+    ports:
+      - "${NODERED_PORT}:1880"
+    volumes:
+      - node-red_data:/data
+    networks:
+      - ai-net
+
+  # ==============================================================
+  # 5. УПРАВЛЕНИЕ БАЗАМИ ДАННЫХ
+  # ==============================================================
+
+  # ---------- PGADMIN ----------
+  # Назначение: Веб-интерфейс для управления PostgreSQL
+  # Порт: 5050 (внешний) -> 80 (внутренний)
+  # URL: http://localhost:5050 (admin@admin.com/admin)
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: pgadmin
+    ports:
+      - "${PGADMIN_PORT}:80"
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD}
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    networks:
+      - ai-net
+
+  # ==============================================================
+  # 6. ВЕКТОРНАЯ БАЗА ДАННЫХ
+  # ==============================================================
+
+  # ---------- QDRANT ----------
+  # Назначение: Хранение векторных embeddings для семантического поиска
+  # Порт: 6333 (внешний) -> 6333 (внутренний)
+  # URL: http://localhost:6333 (без пароля, есть UI)
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: qdrant
+    ports:
+      - "${QDRANT_PORT}:6333"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    networks:
+      - ai-net
+
+# ================================================================
+# ТОМА (VOLUMES) - ПЕРСИСТЕНТНОЕ ХРАНЕНИЕ ДАННЫХ
+# ================================================================
+# Здесь мы объявляем все тома, которые будут использоваться в контейнерах.
+# Данные в томах сохраняются даже после удаления контейнеров.
+# Это критично для БД, чтобы не потерять данные при перезапуске.
+volumes:
+  postgres_data:          # Данные основной БД
+  airflow_postgres_data:  # Данные БД Airflow
+  metabase_data:          # Настройки Metabase
+  grafana_data:           # Данные Grafana (дашборды, настройки)
+  qdrant_data:            # Векторные данные Qdrant
+  n8n_data:               # Workflows n8n
+  node-red_data:          # Потоки Node-RED
+  pgadmin_data:           # Настройки pgAdmin
+
+# ================================================================
+# СЕТИ (NETWORKS)
+# ================================================================
+# Создаем общую сеть для всех контейнеров.
+# Это позволяет им общаться друг с другом по имени (например, postgres:5432)
+networks:
+  ai-net:
+    driver: bridge        # Стандартный драйвер Docker сети
