@@ -20,6 +20,12 @@ docker-compose.override.yml
 logs/
 **/logs/
 
+# --- Локальные артефакты и примеры (не коммитить) ---
+report.ps1
+_Reports/
+.kilo/
+examples/
+
 # --- System Files ---
 .DS_Store
 Thumbs.db
