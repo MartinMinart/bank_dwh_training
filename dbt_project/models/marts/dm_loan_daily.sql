@@ -3,4 +3,4 @@ select
     report_date as balance_date,
     contract_id,
     balance_amount
-from dm.loan_daily
+from {{ source('dm', 'loan_daily') }}

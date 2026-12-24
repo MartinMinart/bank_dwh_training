@@ -1,0 +1,106 @@
+# Реестр DQ-требований ЗОМ: dm.loan_daily
+
+**Статус:** учебный реестр, версия 1.0 · **Дата:** 2026-12-24
+**Объект:** витрина `dm.loan_daily` (PostgreSQL `bank_dwh_training`).
+**Образец:** `examples/OpenMetadata_тесты_для_ЗОМ.md §2` (цепочка
+«требование → правило → тест → инцидент»); SQL-сверка — `SQL.md §2`.
+
+Связанные документы: [loan_daily_tests.yaml](../openmetadata/tests/loan_daily_tests.yaml),
+[Bases/05_dq_checks.sql](../Bases/05_dq_checks.sql),
+[contracts/dm_loan_daily.yaml](../contracts/dm_loan_daily.yaml),
+[DATA_QUALITY.md](DATA_QUALITY.md), [DATA_GOVERNANCE.md](DATA_GOVERNANCE.md),
+[INCIDENT_PLAYBOOK.md](INCIDENT_PLAYBOOK.md).
+
+> TODO (требует Docker): FQN TestCase/TestSuite и статусы выполнения ниже
+> выведены статически по конфигурации. После первого запуска
+> `metadata test -c /tests/loan_daily_tests.yaml` подтвердить фактические FQN
+> в UI → Data Quality и сверить `Bases/05_dq_checks.sql` с колонкой expected.
+
+---
+
+## 1. Реестр «требование → правило → тест»
+
+| ID требования | Формулировка требования | ID правила | Формулировка правила | TestCase (FQN) | TestSuite | Статус |
+|---|---|---|---|---|---|---|
+| REQ-ZOM-01 | Сумма остатков витрины `dm.loan_daily` на отчётную дату равна эталону `src.abs_balances` | RULE-ZOM-01 | Число расходящихся договоров (пропуски, лишние, дубли, разница `balance_amount`) = 0 | `bank_dwh_training.bank_dwh_training.dm.loan_daily.loan_daily_vs_abs_reconciliation` (`tableCustomSQLQuery`) | `bank_dwh_training.bank_dwh_training.dm.loan_daily` | Active · **ожидается FAIL** (учебные дефекты: 19 пропусков, 9 дублей, +250 у 44 договоров) |
+| REQ-ZOM-02 | Отчётная дата `report_date` обязательна к заполнению | RULE-ZOM-02 | NULL в `report_date` = 0 | `bank_dwh_training.bank_dwh_training.dm.loan_daily.loan_daily_report_date_not_null` (`columnValuesToBeNotNull`) | `bank_dwh_training.bank_dwh_training.dm.loan_daily` | Active · PASS (ожидается) |
+| REQ-ZOM-03 | Остаток `balance_amount` не отрицателен | RULE-ZOM-03 | `balance_amount < 0` = 0 | `bank_dwh_training.bank_dwh_training.dm.loan_daily.loan_daily_balance_amount_non_negative` (`columnValuesToBeBetween`, minValue=0) | `bank_dwh_training.bank_dwh_training.dm.loan_daily` | Active · PASS (ожидается) |
+| REQ-ZOM-04 | Витрина за отчётную дату не пустая | RULE-ZOM-04 | `COUNT(*)` >= 1 | `bank_dwh_training.bank_dwh_training.dm.loan_daily.loan_daily_row_count_min_1` (`tableRowCountToBeBetween`, minValue=1) | `bank_dwh_training.bank_dwh_training.dm.loan_daily` | Active · PASS (ожидается) |
+| REQ-ZOM-05 | Зерно витрины `(report_date, contract_id)` уникально | RULE-ZOM-05 | Дублей по `(report_date, contract_id)` = 0 | `Bases/05_dq_checks.sql` → `dm.loan_daily.grain_duplicates` (отдельного TestCase в OpenMetadata нет; дополнительно ловится `loan_daily_vs_abs_reconciliation` через `rows_cnt <> 1`) | — (SQL-отчёт) / `bank_dwh_training.bank_dwh_training.dm.loan_daily` | Active · **ожидается 9** (учебный дефект `contract_id % 503 = 0`) |
+| REQ-ZOM-06 | Данные витрины относятся только к ожидаемой отчётной дате 2026-08-31 | RULE-ZOM-06 | `report_date <> DATE '2026-08-31'` = 0 | `Bases/05_dq_checks.sql` → `dm.loan_daily.unexpected_report_date` | — (SQL-отчёт) | Active · 0 (ожидается) |
+| REQ-ZOM-07 | Обязательные поля строки витрины заполнены (`report_date, contract_id, client_id, product_id, branch_id, balance_amount`) | RULE-ZOM-07 | NULL в обязательных полях = 0 | `Bases/05_dq_checks.sql` → `dm.loan_daily.key_nulls`; для `report_date` — REQ-ZOM-02 | — (SQL-отчёт) / OpenMetadata suite | Active · 0 (ожидается) |
+
+**Связи:** требование → правило → тест. При изменении требования (например,
+бизнес пересматривает SLA или состав колонок) обновляются правило, тест в
+`openmetadata/tests/loan_daily_tests.yaml` / SQL-проверка в `Bases/05_dq_checks.sql`
+и версия [contracts/dm_loan_daily.yaml](../contracts/dm_loan_daily.yaml).
+При падении теста ссылка на требование показывает бизнес-влияние.
+
+### 1.1. Тесты OpenMetadata (файл loan_daily_tests.yaml)
+
+| № | TestCase name | testDefinitionName | Что проверяет | Ожидаемый результат (учебные данные) |
+|---|---|---|---|---|
+| 1 | `loan_daily_row_count_min_1` | `tableRowCountToBeBetween` (minValue=1) | минимум 1 строка в витрине | PASS |
+| 2 | `loan_daily_report_date_not_null` | `columnValuesToBeNotNull` | NULL в `report_date` | PASS |
+| 3 | `loan_daily_balance_amount_non_negative` | `columnValuesToBeBetween` (minValue=0) | `balance_amount >= 0` | PASS |
+| 4 | `loan_daily_vs_abs_reconciliation` | `tableCustomSQLQuery` (ROWS <= 0) | каноническая сверка с `src.abs_balances` на `MAX(balance_date)`: одинаковый фильтр, `present`-флаг, `IS NOT DISTINCT FROM`, `IS DISTINCT FROM`, `CASE` по `present IS NULL`; ловит пропуски, лишние, дубли и расхождение суммы | FAIL (ожидаемо: 19 пропусков, 9 дублей, 44 расхождения +250) |
+
+### 1.2. SQL-проверки (Bases/05_dq_checks.sql)
+
+| check_name | Что проверяет | Ожидаемое значение (учебные данные) |
+|---|---|---|
+| `dm.loan_daily.key_nulls` | NULL в ключевых/обязательных полях витрины | 0 |
+| `dm.loan_daily.balance_amount_negative` | `balance_amount < 0` | 0 |
+| `dm.loan_daily.overdue_negative` | `overdue_days < 0` или `overdue_amount < 0` | 0 |
+| `dm.loan_daily.grain_duplicates` | дубли по `(report_date, contract_id)` | 9 (дефект `% 503 = 0`) |
+| `mart_missing_vs_daily_balances` | пропуски витрины относительно `src.daily_balances` на 2026-08-31 | > 0 (дефект `% 257 = 0`) |
+| `mart_extra_vs_daily_balances` | лишние строки в витрине | 0 |
+| `mart_vs_abs_reconciliation` | сверка витрины с `src.abs_balances` на 2026-08-31 | > 0 (учебные дефекты) |
+| `dm.loan_daily.unexpected_report_date` | `report_date <> DATE '2026-08-31'` | 0 |
+
+---
+
+## 2. Инцидент-плейбук (кратко)
+
+Полная версия — [INCIDENT_PLAYBOOK.md](INCIDENT_PLAYBOOK.md), контракт —
+[contracts/dm_loan_daily.yaml](../contracts/dm_loan_daily.yaml).
+
+**Триггер:** тест `loan_daily_vs_abs_reconciliation` (или иной тест из §1)
+перешёл в **Failed**, либо `Bases/05_dq_checks.sql` показал рост нарушений
+сверх ожидаемых учебных значений. **Важно:** для намеренных учебных дефектов
+(19 пропусков, 9 дублей, +250 у 44 договоров) FAIL — штатный результат;
+инцидент открывается только при **отклонении от ожидаемого** (новые пропуски,
+больше дублей, пустая витрина, сбой загрузки).
+
+**Действия:**
+
+1. **Остановить публикацию:** поставить на паузу DAG `bank_dwh_pipeline`
+   (при FAIL `dbt_test` задача `om_ingest` не запускается — цепочка
+   `dbt_run >> dbt_test >> om_ingest`); не публиковать/скрыть дашборд.
+2. **Уведомить владельца:** Data Owner витрины (team `analytics`, канал
+   `#dwh-incidents` — учебный плейсхолдер) и Data Steward; указать таблицу,
+   правило, число нарушений, примеры `contract_id`.
+3. **Создать инцидент в OpenMetadata:** карточка `dm.loan_daily` → Data
+   Quality / Incidents → описание, затронутые тесты, ссылка на контракт
+   `contracts/dm_loan_daily.yaml`.
+
+**RCA (анализ первопричины):**
+
+- Воспроизвести нарушение SQL из теста/`Bases/05_dq_checks.sql`, получить
+  список `contract_id` и классификацию (`нет в витрине` / `лишнее в
+  витрине` / `дубли в витрине` / `расходится сумма`).
+- Локализовать слой: `src.daily_balances` → `dm.loan_daily` →
+  `src.abs_balances`; проверить, не изменились ли данные/схема
+  (`Bases/01_init_bank_dwh.sql`, `git log`) и дата среза.
+- Оформить: триггер → причина → влияние → corrective action; при
+  необходимости завести новое правило в [DATA_QUALITY.md](DATA_QUALITY.md).
+
+**Повторный запуск:**
+
+- После устранения причины пересобрать данные (при необходимости
+  `docker compose -f docker-compose.training.yml down -v && up -d`),
+  выполнить `dbt run` / `dbt test`, затем `metadata ingest` и
+  `metadata test -c /tests/loan_daily_tests.yaml`, сверить
+  `Bases/05_dq_checks.sql`.
+- Закрывать инцидент **только после повторной сверки** (0 новых расхождений
+  сверх ожидаемых учебных), а не после исчезновения уведомления.

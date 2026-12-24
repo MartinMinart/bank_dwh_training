@@ -187,6 +187,8 @@ services:
       - ./openmetadata/ingestion:/ingestion:ro
       # DQ-тесты (только чтение)
       - ./openmetadata/tests:/tests:ro
+      # Артефакты dbt для lineage (после dbt docs generate; dbt_project/target)
+      - ./dbt_project/target:/dbt/target:ro
     networks:
       - bank-dwh-net
 

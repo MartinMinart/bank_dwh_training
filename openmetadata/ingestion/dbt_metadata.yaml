@@ -1,0 +1,78 @@
+# ============================================================
+# openmetadata/ingestion/dbt_metadata.yaml
+# ============================================================
+# Назначение: ingestion метаданных dbt-проекта и построение Lineage
+# (модели dbt → таблицы → витрина) в OpenMetadata 1.10.0.
+#
+# Что нужно перед запуском:
+#   1) Основной стек и стек OpenMetadata подняты, метаданные таблиц
+#      загружены через postgres_metadata.yaml (сервис bank_dwh_training);
+#   2) в dbt-проекте сгенерированы target/manifest.json, target/catalog.json
+#      (и, при наличии, target/run_results.json):
+#         dbt docs generate
+#   3) каталог dbt_project/target смонтирован в контейнер ingestion как
+#      /dbt/target:ro (см. docker-compose.openmetadata.yml).
+#
+# Запуск (из контейнера openmetadata-ingestion):
+#   docker compose -f docker-compose.openmetadata.yml exec \
+#     -e OM_JWT_TOKEN="$OM_JWT_TOKEN" \
+#     openmetadata-ingestion metadata ingest -c /ingestion/dbt_metadata.yaml
+#
+# Формат — DBT Workflow (source.type: dbt, sourceConfig.config.type: DBT),
+# проверен по структуре официальных примеров 1.10.0
+# (ingestion/src/metadata/examples/workflows/dbt*.yaml).
+#
+# TODO: проверить запуском (Docker не запускался). Особенности проекта:
+#   - dbt-модели материализуются в схеме `dbt` (profiles.yml: schema: dbt),
+#     а не в src/dm; чтобы lineage привязался к таблицам каталога,
+#     убедитесь, что target-манифест ссылается на таблицы сервиса
+#     bank_dwh_training, либо добавьте схему `dbt` в фильтр ingestion
+#     postgres_metadata.yaml;
+#   - модели используют {{ source('src', ...) }} и {{ source('dm', ...) }}
+#     (stg_contracts, stg_payments, dm_loan_daily), поэтому в dbt lineage
+#     появятся рёбра dbt-модель → исходная таблица OpenMetadata;
+#   - в dbt meta добавлены domain/owner/tier (models/marts/schema.yml);
+#     OpenMetadata читает их при includeTags/dbtUpdateDescriptions ниже.
+# ============================================================
+
+source:
+  # Тип коннектора — dbt
+  type: dbt
+  # Имя сервиса dbt в каталоге OpenMetadata (не путать с postgres-сервисом
+  # bank_dwh_training: связь с таблицами строится по database/schema/name
+  # из manifest.json).
+  serviceName: bank_dwh_dbt
+  sourceConfig:
+    config:
+      # Режим ingestion: только метаданные dbt-моделей
+      type: DBT
+      # Пути к артефактам dbt внутри контейнера openmetadata-ingestion
+      dbtConfigSource:
+        dbtConfigType: local
+        dbtCatalogFilePath: /dbt/target/catalog.json
+        dbtManifestFilePath: /dbt/target/manifest.json
+        dbtRunResultsFilePath: /dbt/target/run_results.json
+      # Обновлять описания таблиц/колонок из dbt (источник — schema.yml)
+      dbtUpdateDescriptions: true
+      # Забирать dbt meta / tags в OpenMetadata как теги
+      includeTags: true
+      dbtClassificationName: dbtTags
+      # Фильтр моделей: берём все модели проекта
+      # (при необходимости ограничить — добавить modelFilterPattern)
+      # modelFilterPattern:
+      #   includes:
+      #     - stg_.*
+      #     - dm_loan_daily
+
+sink:
+  type: metadata-rest
+  config: {}
+
+workflowConfig:
+  openMetadataServerConfig:
+    # Адрес API внутри docker-сети (НЕ localhost)
+    hostPort: http://openmetadata-server:8585/api
+    authProvider: openmetadata
+    securityConfig:
+      # JWT-токен из переменной окружения (см. openmetadata/README.md)
+      jwtToken: ${OM_JWT_TOKEN}

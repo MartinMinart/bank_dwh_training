@@ -1,0 +1,166 @@
+# ============================================================
+# contracts/dm_loan_daily.yaml
+# ============================================================
+# Контракт данных (data contract) витрины dm.loan_daily.
+# Основан на docs/DATA_GOVERNANCE.md §7.4 и docs/DATA_QUALITY.md.
+#
+# Версия: 1.0.0 · Статус: active · Дата: 2026-12-24
+# Учебный проект: данные синтетические; SLA/каналы — учебные (локальный
+# контур), не для production.
+#
+# TODO: после первого запуска Docker подтвердить SLA и настроить реальный
+#   канал уведомлений (сейчас учебный плейсхолдер; см. docs/INCIDENT_PLAYBOOK.md).
+# ============================================================
+
+contract:
+  name: dm_loan_daily
+  version: "1.0.0"
+  status: active
+  updated_at: "2026-12-24"
+  domain: "Витрины"
+  relation: "dm.loan_daily"
+
+  owner:
+    role: "Data Owner витрины (аналитика)"
+    team: "analytics"
+    steward: "Владелец документации (Data Steward)"
+    custodian: "Владелец Docker-окружения (Data Custodian)"
+    contact: "analytics@bank-dwh-training.local"
+
+  purpose: >
+    Витрина ежедневных остатков по договорам с атрибутами договора и
+    риск-метриками (overdue_days, overdue_amount, interest_rate).
+    Поддерживает отчёты по портфелю, NPL и сверку с ABS/GL.
+
+  source:
+    system: "PostgreSQL bank_dwh_training (схема dm)"
+    build: "Bases/01_init_bank_dwh.sql: CREATE TABLE AS SELECT из src.daily_balances + src.contracts на 2026-08-31"
+    refresh: "Пересоздание базы (docker compose -f docker-compose.training.yml down -v); инкрементальной загрузки нет"
+    dbt_model: "dbt_project/models/marts/dm_loan_daily.sql"
+
+  grain:
+    description: "одна строка = договор × отчётная дата"
+    key: [report_date, contract_id]
+    expected_rows: 4990
+    expected_unique_contracts: 4981
+    # Учебные дефекты (ожидаемы и должны ловиться тестами):
+    #   удалено 19 строк (contract_id % 257 = 0), продублировано 9 строк (% 503 = 0)
+
+  sla:
+    frequency: daily
+    deadline: "06:00"
+    timezone: "Europe/Moscow"
+    working_days: "Пн-Пт (учебный контур: данные статичны)"
+    freshness_rule: "данные за отчётную дату 2026-08-31 должны быть доступны к 06:00"
+    availability: "99% в рабочие часы (учебная цель)"
+    recovery_time_objective: "4 часа с момента обнаружения инцидента"
+    recovery_point_objective: "отчётная дата 2026-08-31 (без потерь после пересоздания тому)"
+    breach_action: "уведомить Data Owner, открыть инцидент (docs/INCIDENT_PLAYBOOK.md)"
+
+  schema:
+    columns:
+      - name: report_date
+        type: date
+        nullable: false          # логически (NOT NULL); DDL: CTAS — ограничения нет
+        description: "Отчётная дата среза (в источнике — balance_date)."
+        constraints: "значение = DATE '2026-08-31'"
+      - name: contract_id
+        type: bigint
+        nullable: false
+        description: "Идентификатор договора."
+        constraints: "логическая ссылка на src.contracts.contract_id"
+      - name: client_id
+        type: bigint
+        nullable: false
+        description: "Клиент договора."
+        constraints: "логическая ссылка на src.clients.client_id"
+      - name: product_id
+        type: int
+        nullable: false
+        description: "Продукт договора."
+        constraints: "логическая ссылка на src.products.product_id"
+      - name: branch_id
+        type: int
+        nullable: false
+        description: "Филиал договора."
+        constraints: "логическая ссылка на src.branches.branch_id"
+      - name: balance_amount
+        type: numeric(18,2)
+        nullable: false
+        description: "Остаток основного долга на отчётную дату (в SPEC — total_amount)."
+        constraints: ">= 0"
+      - name: overdue_days
+        type: int
+        nullable: false
+        description: "Количество дней просрочки."
+        constraints: ">= 0; значения 0, 12, 35, 65, 120"
+      - name: overdue_amount
+        type: numeric(18,2)
+        nullable: false
+        description: "Сумма просроченной задолженности."
+        constraints: ">= 0"
+      - name: interest_rate
+        type: numeric(7,4)
+        nullable: false
+        description: "Процентная ставка, % годовых."
+        constraints: "10.0000 .. 19.9900"
+
+  quality:
+    tests_file: "openmetadata/tests/loan_daily_tests.yaml"
+    sql_checks: "Bases/05_dq_checks.sql"
+    expectations:
+      - id: row_count_min_1
+        rule: "в витрине минимум 1 строка"
+        test: "loan_daily_row_count_min_1 (tableRowCountToBeBetween, minValue=1)"
+        expected: PASS
+      - id: report_date_not_null
+        rule: "report_date не содержит NULL"
+        test: "loan_daily_report_date_not_null (columnValuesToBeNotNull)"
+        expected: PASS
+      - id: balance_amount_non_negative
+        rule: "balance_amount >= 0"
+        test: "loan_daily_balance_amount_non_negative (columnValuesToBeBetween, minValue=0)"
+        expected: PASS
+      - id: abs_reconciliation
+        rule: "сверка dm.loan_daily с src.abs_balances на отчётную дату (пропуски, дубли, расхождение суммы)"
+        test: "loan_daily_vs_abs_reconciliation (tableCustomSQLQuery, ROWS <= 0)"
+        expected: FAIL
+        reason: "учебные дефекты: пропуск 19 строк (% 257), 9 дублей (% 503), ABS +250 по 44 договорам (% 113)"
+      - id: grain_uniqueness
+        rule: "нет дублей по (report_date, contract_id)"
+        test: "Bases/05_dq_checks.sql: dm.loan_daily.grain_duplicates"
+        expected: "9 (учебный дефект)"
+    acceptable_discrepancies:
+      - "пропущено 19 договоров (contract_id % 257 = 0)"
+      - "продублировано 9 договоров (contract_id % 503 = 0)"
+      - "расхождение с src.abs_balances +250 у договоров contract_id % 113 = 0"
+    target_after_fix:
+      row_count: 5000
+      duplicates: 0
+      missing_vs_daily_balances: 0
+      abs_mismatches: 0
+
+  access:
+    read: "SQL-клиент/Superset/OpenMetadata (роль trainee, только чтение)"
+    write: "нет (витрина пересоздаётся только через down -v)"
+    pii: "Персональные данные отсутствуют (данные синтетические); тег PII стоит на src.clients"
+
+  escalation:
+    # Учебный канал — плейсхолдер; при первом запуске заменить на реальный
+    channel: "#dwh-incidents (учебный канал)"
+    primary:
+      role: "Data Owner витрины"
+      team: "analytics"
+      contact: "analytics@bank-dwh-training.local"
+    secondary:
+      role: "Data Steward"
+      contact: "data-steward@bank-dwh-training.local"
+    notify_on:
+      - "DQ FAIL по loan_daily_vs_abs_reconciliation / grain_uniqueness"
+      - "нарушение SLA (данные не готовы к 06:00)"
+      - "изменение схемы витрины без новой версии контракта"
+    response_time: "1 час (первичная реакция)"
+    playbook: "docs/INCIDENT_PLAYBOOK.md"
+
+  changes:
+    process: "новая версия контракта + обновление openmetadata/tests/loan_daily_tests.yaml и docs/DATA_QUALITY.md; Bases/01_init_bank_dwh.sql заморожен"

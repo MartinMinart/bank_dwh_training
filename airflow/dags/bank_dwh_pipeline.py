@@ -53,4 +53,9 @@ with DAG(
         ),
     )
 
+    # Порядок задач: если dbt_test завершился FAIL, downstream-задачи
+    # (включая om_ingest) не запускаются — публикация метаданных останавливается,
+    # инцидент разбирается по docs/INCIDENT_PLAYBOOK.md.
+    # TODO: при необходимости добавить алерт/уведомление владельца при FAIL
+    # dbt_test (требует проверки в Docker).
     dbt_run >> dbt_test >> om_ingest
