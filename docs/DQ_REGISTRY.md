@@ -47,16 +47,31 @@
 
 ### 1.2. SQL-проверки (Bases/05_dq_checks.sql)
 
-| check_name | Что проверяет | Ожидаемое значение (учебные данные) |
-|---|---|---|
-| `dm.loan_daily.key_nulls` | NULL в ключевых/обязательных полях витрины | 0 |
-| `dm.loan_daily.balance_amount_negative` | `balance_amount < 0` | 0 |
-| `dm.loan_daily.overdue_negative` | `overdue_days < 0` или `overdue_amount < 0` | 0 |
-| `dm.loan_daily.grain_duplicates` | дубли по `(report_date, contract_id)` | 9 (дефект `% 503 = 0`) |
-| `mart_missing_vs_daily_balances` | пропуски витрины относительно `src.daily_balances` на 2026-08-31 | > 0 (дефект `% 257 = 0`) |
-| `mart_extra_vs_daily_balances` | лишние строки в витрине | 0 |
-| `mart_vs_abs_reconciliation` | сверка витрины с `src.abs_balances` на 2026-08-31 | > 0 (учебные дефекты) |
-| `dm.loan_daily.unexpected_report_date` | `report_date <> DATE '2026-08-31'` | 0 |
+Колонки отчёта: `check_category, check_name, violations, expected, status`; `status`
+сравнивает `violations` с точным `expected`: `OK` (0 = 0), `KNOWN_DEFECT`
+(`violations = expected > 0`), `UNEXPECTED` (`violations <> expected`).
+
+| check_name | Что проверяет | Ожидаемое violations (учебные данные) | status |
+|---|---|---|---|
+| `abs_balances.not_empty` / `daily_balances.not_empty` / `dm.loan_daily.not_empty` | защита от пустой таблицы (иначе сверки/диапазоны дают ложный PASS) | 0 | OK |
+| `dm.loan_daily.key_nulls` | NULL в ключевых/обязательных полях витрины | 0 | OK |
+| `dm.loan_daily.balance_amount_negative` | `balance_amount < 0` | 0 | OK |
+| `dm.loan_daily.overdue_negative` | `overdue_days < 0` или `overdue_amount < 0` | 0 | OK |
+| `dm.loan_daily.grain_duplicates` | дубли по `(report_date, contract_id)` | 9 (дефект `% 503 = 0`) | KNOWN_DEFECT |
+| `contracts.client_id_orphans` | orphan-договоры без клиента | 1 (учебный orphan 900001) | KNOWN_DEFECT |
+| `dim_contract.client_id_orphans` | orphan-договоры без клиента в DDS | 1 (учебный orphan 900001) | KNOWN_DEFECT |
+| `mart_missing_vs_daily_balances` | пропуски витрины относительно `src.daily_balances` на 2026-08-31 | 19 (дефект `% 257 = 0`) | KNOWN_DEFECT |
+| `mart_extra_vs_daily_balances` | лишние строки в витрине | 0 | OK |
+| `abs_vs_daily_balance_mismatch` | расхождение `src.abs_balances` с `src.daily_balances` на 2026-08-31 | 44 (дефект `% 113 = 0`, +250) | KNOWN_DEFECT |
+| `mart_vs_abs_reconciliation` | сверка витрины с `src.abs_balances` на 2026-08-31 (пропуски, дубли, сумма) | 72 (19 + 9 + 44) | KNOWN_DEFECT |
+| `gl_vs_abs_mismatch` | расхождение `src.gl_balances` с `src.abs_balances` | 45 (25 `% 197` + 20 `% 241`) | KNOWN_DEFECT |
+| `gl_vs_daily_mismatch` | расхождение `src.gl_balances` с `src.daily_balances` | 89 (44 `% 113` + 25 `% 197` + 20 `% 241`) | KNOWN_DEFECT |
+| `dm.loan_daily.unexpected_report_date` | `report_date <> DATE '2026-08-31'` | 0 | OK |
+
+> TODO (требует Docker): точные числа получены расчётом по коду генерации
+> `Bases/01_init_bank_dwh.sql` — подтвердить первым запуском
+> `Bases/05_dq_checks.sql`. Любое `UNEXPECTED` — повод для
+> [INCIDENT_PLAYBOOK.md](INCIDENT_PLAYBOOK.md).
 
 ---
 

@@ -23,7 +23,7 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install pyyaml sqlfluff
+          python -m pip install -r requirements-dev.txt
 
       - name: Validate YAML
         run: |
@@ -40,6 +40,7 @@ jobs:
               "dbt_project/**/*.yaml",
               "openmetadata/**/*.yml",
               "openmetadata/**/*.yaml",
+              "contracts/**/*.yaml",
               ".github/workflows/*.yml",
               ".github/workflows/*.yaml",
           ]
@@ -56,8 +57,14 @@ jobs:
           sys.exit(1 if failed else 0)
           PY
 
-      - name: Validate DAG Python syntax
-        run: python -m py_compile airflow/dags/bank_dwh_pipeline.py
+      - name: Validate Python syntax
+        run: |
+          python -m py_compile \
+            airflow/dags/bank_dwh_pipeline.py \
+            scripts/reconcile_loan_daily.py \
+            scripts/om_test_cases.py \
+            scripts/enrich_metadata.py \
+            tests/test_reconcile_loan_daily.py
 
       - name: Validate docker compose files
         run: |
@@ -67,10 +74,14 @@ jobs:
 
       - name: Validate SQL syntax (sqlfluff parse)
         run: |
-          sqlfluff parse --dialect postgres Bases/01_init_bank_dwh.sql
-          sqlfluff parse --dialect postgres Bases/03_answers.sql
-          sqlfluff parse --dialect postgres Bases/04_metadata.sql
-          sqlfluff parse --dialect postgres Bases/05_dq_checks.sql
+          for f in Bases/01_init_bank_dwh.sql \
+                   Bases/03_answers.sql \
+                   Bases/04_metadata.sql \
+                   Bases/05_dq_checks.sql; do
+            sqlfluff parse --dialect postgres "$f"
+          done
+          find dbt_project/models dbt_project/tests -name '*.sql' -print0 | \
+            xargs -0 -n1 sqlfluff parse --dialect postgres
 
       - name: Validate local Markdown links
         run: |
@@ -87,7 +98,10 @@ jobs:
               "docs/DATA_DICTIONARY.md",
               "docs/DATA_GOVERNANCE.md",
               "docs/DATA_QUALITY.md",
+              "docs/DQ_REGISTRY.md",
               "docs/GLOSSARY.md",
+              "docs/INCIDENT_PLAYBOOK.md",
+              "contracts/dm_loan_daily.yaml",
           ]
           link_re = re.compile(r"\[[^\]]+\]\(([^)\s]+)(?:\s+\"[^\"]*\")?\)")
           failed = False
@@ -109,3 +123,23 @@ jobs:
                       print(f"::error file={doc}::битая ссылка: {target}")
           sys.exit(1 if failed else 0)
           PY
+
+  test-scripts:
+    name: Test scripts (pytest)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+
+      - name: Run script tests
+        run: python -m pytest tests -q

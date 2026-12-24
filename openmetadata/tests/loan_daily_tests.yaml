@@ -80,6 +80,12 @@ processor:
       #    Запрос возвращает НАРУШЕНИЯ; 0 строк = тест пройден.
       #    Ловит: пропуски в витрине, лишние строки в витрине,
       #    дубли в витрине (rows_cnt <> 1) и расхождение суммы.
+      #    Защита от пустого ABS: если src.abs_balances пуст, запрос
+      #    возвращает одну строку-нарушение 'ABS пуст' (иначе был бы
+      #    ложный PASS). Доп. SQL-проверка — Bases/05_dq_checks.sql
+      #    (abs_balances.not_empty). tableRowCountToBeBetween здесь
+      #    привязан к entityFullyQualifiedName = dm.loan_daily, поэтому
+      #    для src.abs_balances используется эта защита в SQL.
       - name: loan_daily_vs_abs_reconciliation
         description: "Сверка dm.loan_daily с src.abs_balances: расхождения по сумме, дубли и пропуски"
         testDefinitionName: tableCustomSQLQuery
@@ -135,6 +141,15 @@ processor:
                  OR a.present IS NULL
                  OR m.rows_cnt <> 1
                  OR m.mart_amount IS DISTINCT FROM a.abs_amount
+              UNION ALL
+              -- Защита от пустого ABS: пустой эталон не должен давать PASS.
+              SELECT
+                  NULL::bigint  AS contract_id,
+                  NULL::bigint  AS rows_cnt,
+                  NULL::numeric AS mart_amount,
+                  NULL::numeric AS abs_amount,
+                  'ABS пуст'    AS reason
+              WHERE NOT EXISTS (SELECT 1 FROM src.abs_balances)
 
 sink:
   type: metadata-rest

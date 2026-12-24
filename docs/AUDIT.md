@@ -183,3 +183,29 @@ A5/A7 (генерация и витрина), A11/A12 (замороженный
 `docker-compose.training.yml`), A13/A15/A16/A19 — учебные и инфраструктурные
 улучшения. Проверка команд OpenMetadata/Airflow запуском по-прежнему не
 выполнялась.
+
+---
+
+## 7. Статус после 3b180c4 (2026-12-24)
+
+Повторный статический проход по находкам P1/P2/P3 (Docker/psql/dbt/pip не запускались):
+
+| Пункт | Статус | Чем закрыто |
+|---|---|---|
+| P1.1 `report_date` в dbt | закрыто | `dbt_project/models/marts/dm_loan_daily.sql` — возвращён `report_date`; `models/marts/schema.yml` — колонка `report_date` + `not_null`, `contract.enforced: true` сохранён |
+| P1.2 CI | закрыто | `.github/workflows/ci.yml`: YAML-глоб `contracts/**/*.yaml`, Markdown-ссылки (`DQ_REGISTRY.md`, `INCIDENT_PLAYBOOK.md`, `contracts/dm_loan_daily.yaml`), `py_compile` для `scripts/*.py`, `sqlfluff parse` для dbt-моделей и тестов, job `test-scripts` (pytest) |
+| P1.2b тесты | закрыто | `tests/test_reconcile_loan_daily.py` — 8 тестов на in-memory DataFrame (совпадение, пропуск, лишнее, сумма, дубли, `load()`/дата/период) |
+| P1.3 reconcile дубли/даты | закрыто | `scripts/reconcile_loan_daily.py`: `rows_cnt` в `load()`, reason `дубли в DWH` / `дубли в источнике`, строгая валидация дат `YYYY-MM-DD`; docstring и TODO обновлены |
+| P1.4 перекрёстные ссылки | закрыто | ссылки в `docs/DATA_QUALITY.md` §7–11, `docs/DATA_GOVERNANCE.md` §7/§8, `docs/GLOSSARY.md` (строки 94/190/192 — «реализовано … не проверено на Docker»), `openmetadata/README.md` |
+| P2.6 точные expected | закрыто | `Bases/05_dq_checks.sql`: точные числа (19, 44, 9, 1×2, 45, 89, 72 = 19+9+44), `status` = `OK` / `KNOWN_DEFECT` / `UNEXPECTED` по `violations = expected` |
+| P2.7 защита от пустого ABS | закрыто | `openmetadata/tests/loan_daily_tests.yaml`: ветка `UNION ALL 'ABS пуст'`; `Bases/05_dq_checks.sql`: `abs_balances.not_empty`, `daily_balances.not_empty`, `dm.loan_daily.not_empty` |
+| P2.9 requirements-dev | закрыто | `requirements-dev.txt` (закреплённые версии), упомянут в `README.md` §11 |
+| P2.10 README/AUDIT/шапка | закрыто | описание `05_dq_checks.sql` в README, шапка `05_dq_checks.sql` (колонка `status`), этот раздел |
+| P3.11 гигиена | закрыто | `Bases/flowchart TD.mmd` → `Bases/flowchart_td.mmd` (ссылок на файл нет); удалён `.github/modernize/.runtime/agent-hooks/` |
+
+Осталось (TODO, требует запуска Docker):
+
+- Первый запуск стека и сверка фактических `violations` с `expected` в `Bases/05_dq_checks.sql` (в т.ч. 72 = 19+9+44 и все точные числа — расчёт по коду генерации).
+- Прогон `pytest tests` в CI на закреплённых версиях `requirements-dev.txt`, `sqlfluff` для dbt-моделей, YAML-валидация `contracts/`.
+- Проверка запуском команд OpenMetadata (ingestion `postgres_metadata.yaml` / `dbt_metadata.yaml`, `metadata test`), Airflow DAG и dbt; проверка ветки `ABS пуст` в SQL-тесте.
+- A5/A7/A11/A12/A13/A16/A19 из §6 — по-прежнему учебные/инфраструктурные улучшения.

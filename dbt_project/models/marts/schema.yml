@@ -30,9 +30,9 @@ models:
       contract:
         enforced: true
     columns:
-      - name: balance_date
+      - name: report_date
         data_type: date
-        description: "Отчётная дата среза (исходная колонка dm.loan_daily.report_date)."
+        description: "Отчётная дата среза (dm.loan_daily.report_date)."
         tests:
           - not_null
       - name: contract_id

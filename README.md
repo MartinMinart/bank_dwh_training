@@ -294,7 +294,26 @@ git push
 | [scripts/reconcile_loan_daily.py](scripts/reconcile_loan_daily.py) | Канонический скрипт сверки двух CSV-выгрузок (витрина vs ABS): Decimal, фильтр периода, outer merge с `indicator` |
 | [scripts/om_test_cases.py](scripts/om_test_cases.py) | REST-скрипт OpenMetadata: создание TestCase `tableCustomSQLQuery` и список упавших тестов |
 | [openmetadata/README.md](openmetadata/README.md) | Стек OpenMetadata: запуск, ingestion, DQ-тесты, UI |
-| [Bases/05_dq_checks.sql](Bases/05_dq_checks.sql) | Готовый набор DQ-проверок (единый отчёт `check_name, violations`) |
+| [Bases/05_dq_checks.sql](Bases/05_dq_checks.sql) | Готовый набор DQ-проверок: единый отчёт `check_category, check_name, violations, expected, status` (статусы `OK` / `KNOWN_DEFECT` / `UNEXPECTED`; точные expected) |
+| [tests/test_reconcile_loan_daily.py](tests/test_reconcile_loan_daily.py) | Pytest-тесты `scripts/reconcile_loan_daily.py` на in-memory DataFrame (совпадение, пропуск, лишнее, сумма, дубли; без БД и Docker) |
+| [requirements-dev.txt](requirements-dev.txt) | Закреплённые версии зависимостей для проверок и CI (PyYAML, sqlfluff, pandas, requests, pytest) |
 
 Пароли в `*.yml` и `.env.example` — тренировочные, только для локального запуска;
 не используйте их в реальных окружениях. Лицензия — [LICENSE](LICENSE).
+
+## 11. Разработка и проверка
+
+Зависимости для локальной проверки и CI закреплены в [requirements-dev.txt](requirements-dev.txt)
+(PyYAML, sqlfluff, pandas, requests, pytest):
+
+```bash
+pip install -r requirements-dev.txt
+py -3 -m pytest tests -q
+```
+
+Автотесты `tests/test_reconcile_loan_daily.py` проверяют `scripts/reconcile_loan_daily.py`
+на in-memory DataFrame (без БД и Docker): совпадение, пропуск в DWH, лишнее в DWH,
+расхождение суммы, дубли в DWH, а также `load()` (rows_cnt, период, формат даты).
+Валидация YAML/compose/SQL/Markdown-ссылок и запуск pytest — в
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) (jobs `validate` и `test-scripts`).
+Правила `AGENTS.md` по-прежнему запрещают запуск Docker/psql/dbt при подготовке правок.

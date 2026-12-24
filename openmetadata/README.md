@@ -6,6 +6,11 @@ PostgreSQL, DQ-тесты витрины `dm.loan_daily` и lineage между �
 Стек живёт в отдельном файле `docker-compose.openmetadata.yml` и **не меняет**
 `docker-compose.training.yml` и SQL-скрипты инициализации.
 
+DQ-требования («требование → правило → тест → инцидент») —
+[docs/DQ_REGISTRY.md](../docs/DQ_REGISTRY.md), действия при FAIL —
+[docs/INCIDENT_PLAYBOOK.md](../docs/INCIDENT_PLAYBOOK.md), формальный контракт
+витрины — [contracts/dm_loan_daily.yaml](../contracts/dm_loan_daily.yaml).
+
 ## Состав
 
 | Файл | Назначение |
@@ -124,7 +129,7 @@ docker compose -f docker-compose.openmetadata.yml exec \
 | `loan_daily_row_count_min_1` | в витрине минимум 1 строка (`tableRowCountToBeBetween`, min = 1) |
 | `loan_daily_report_date_not_null` | `report_date` без NULL (`columnValuesToBeNotNull`) |
 | `loan_daily_balance_amount_non_negative` | `balance_amount >= 0` (`columnValuesToBeBetween`, min = 0) |
-| `loan_daily_vs_abs_reconciliation` | кастомный SQL: сверка `dm.loan_daily` с `src.abs_balances` (дубли, пропуски, расхождение суммы) |
+| `loan_daily_vs_abs_reconciliation` | кастомный SQL: сверка `dm.loan_daily` с `src.abs_balances` (дубли, пропуски, расхождение суммы; защита от пустого ABS — строка-нарушение `ABS пуст`) |
 
 > Учебный момент: в витрине намеренно оставлены дефекты (удалены строки
 > `contract_id % 257 = 0`, продублированы `contract_id % 503 = 0`, в ABS есть

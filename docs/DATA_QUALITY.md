@@ -232,6 +232,11 @@ orphan-запись.
 
 ## 7. Правила по слоям и сверки
 
+> Реестр требований «требование → правило → тест → инцидент» —
+> [DQ_REGISTRY.md](DQ_REGISTRY.md); формальный контракт витрины —
+> [contracts/dm_loan_daily.yaml](../contracts/dm_loan_daily.yaml); действия при
+> FAIL/инциденте — [INCIDENT_PLAYBOOK.md](INCIDENT_PLAYBOOK.md).
+
 ### 7.1. Правила переходов `src` → `dds` → `dm`
 
 | Переход | Правило | Ожидаемая проверка |
@@ -293,7 +298,12 @@ orphan-запись.
 
 > Готовый исполняемый набор проверок ниже сведён в один отчёт:
 > [Bases/05_dq_checks.sql](../Bases/05_dq_checks.sql) (колонки
-> `check_category, check_name, violations, expected, status`).
+> `check_category, check_name, violations, expected, status`; `status`
+> сравнивает `violations` с точным `expected`: `OK` / `KNOWN_DEFECT` /
+> `UNEXPECTED`). Требования и привязка к тестам —
+> [DQ_REGISTRY.md](DQ_REGISTRY.md), контракт —
+> [contracts/dm_loan_daily.yaml](../contracts/dm_loan_daily.yaml), инциденты —
+> [INCIDENT_PLAYBOOK.md](INCIDENT_PLAYBOOK.md).
 
 Запросы — шаблоны контроля для PostgreSQL 15. Во всех примерах:
 
@@ -303,6 +313,11 @@ orphan-запись.
 
 Числа «ожидаемо» — расчёт по коду генерации, при первом запуске сверить с
 фактическим результатом.
+
+> Защита от пустых таблиц: в `Bases/05_dq_checks.sql` добавлены проверки
+> `abs_balances.not_empty`, `daily_balances.not_empty`, `dm.loan_daily.not_empty`
+> (expected 0), а кастомный SQL-тест сверки возвращает нарушение `ABS пуст`,
+> если `src.abs_balances` пуст — пустой эталон не даёт ложный PASS.
 
 ```sql
 -- 1. Полнота: NULL в ключевых полях витрины (формально nullable из-за CREATE TABLE AS).
@@ -620,6 +635,13 @@ WHERE valid_to < valid_from
 (`strategy: ROWS`, `operator: "<="`, `threshold: "0"`). Это та же логика, что
 в запросе 6 раздела 9.
 
+> Защита от пустого `src.abs_balances`: в запрос добавлена ветка `UNION ALL`,
+> возвращающая строку-нарушение `ABS пуст`, если эталон пуст (иначе сверка
+> вернула бы 0 строк и ложный PASS). В `Bases/05_dq_checks.sql` это дополнительно
+> контролирует `abs_balances.not_empty`. Ссылки: [DQ_REGISTRY.md](DQ_REGISTRY.md),
+> [contracts/dm_loan_daily.yaml](../contracts/dm_loan_daily.yaml),
+> [INCIDENT_PLAYBOOK.md](INCIDENT_PLAYBOOK.md).
+
 Команда запуска тестов из `openmetadata/README.md` (из контейнера
 `openmetadata-ingestion`; **не запускать** в рамках правил AGENTS.md):
 
@@ -648,3 +670,6 @@ docker compose -f docker-compose.openmetadata.yml exec \
 - [openmetadata/tests/loan_daily_tests.yaml](../openmetadata/tests/loan_daily_tests.yaml) — тесты `dm.loan_daily`.
 - [DATA_GOVERNANCE.md](DATA_GOVERNANCE.md) — управление данными, роли, retention, контракт.
 - [GLOSSARY.md](GLOSSARY.md) — глоссарий терминов.
+- [DQ_REGISTRY.md](DQ_REGISTRY.md) — реестр DQ-требований: требование → правило → тест → инцидент.
+- [INCIDENT_PLAYBOOK.md](INCIDENT_PLAYBOOK.md) — действия при DQ FAIL и инциденте.
+- [contracts/dm_loan_daily.yaml](../contracts/dm_loan_daily.yaml) — контракт витрины `dm.loan_daily`.

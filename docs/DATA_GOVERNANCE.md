@@ -207,6 +207,10 @@ Data Steward не подменяет Data Owner: он готовит описа�
 
 ## 7. Data Contract
 
+> Формальный контракт витрины — [contracts/dm_loan_daily.yaml](../contracts/dm_loan_daily.yaml);
+> реестр DQ-требований — [DQ_REGISTRY.md](DQ_REGISTRY.md);
+> действия при нарушении SLA/DQ — [INCIDENT_PLAYBOOK.md](INCIDENT_PLAYBOOK.md).
+
 ### 7.1. Шаблон контракта
 
 | Раздел | Содержание |
@@ -289,3 +293,6 @@ Data Steward не подменяет Data Owner: он готовит описа�
 - [GLOSSARY.md](GLOSSARY.md) — словарь терминов.
 - [openmetadata/README.md](../openmetadata/README.md) — каталог метаданных, ingestion и DQ-тесты.
 - [openmetadata/ingestion/postgres_metadata.yaml](../openmetadata/ingestion/postgres_metadata.yaml), [openmetadata/tests/loan_daily_tests.yaml](../openmetadata/tests/loan_daily_tests.yaml).
+- [contracts/dm_loan_daily.yaml](../contracts/dm_loan_daily.yaml) — контракт витрины `dm.loan_daily`.
+- [DQ_REGISTRY.md](DQ_REGISTRY.md) — реестр DQ-требований «требование → правило → тест → инцидент».
+- [INCIDENT_PLAYBOOK.md](INCIDENT_PLAYBOOK.md) — плейбук действий при DQ FAIL и инциденте.
