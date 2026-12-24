@@ -22,9 +22,9 @@ x-openmetadata-env: &openmetadata-env
   DB_PARAMS: "allowPublicKeyRetrieval=true&useSSL=false&serverTimezone=UTC"
   DB_HOST: openmetadata-postgres
   DB_PORT: "5432"
-  DB_USER: openmetadata_user
-  DB_USER_PASSWORD: openmetadata_password
-  OM_DATABASE: openmetadata_db
+  DB_USER: ${OM_DB_USER:-openmetadata_user}
+  DB_USER_PASSWORD: ${OM_DB_PASSWORD:-openmetadata_password}
+  OM_DATABASE: ${OM_DB_NAME:-openmetadata_db}
   # --- Поиск (Elasticsearch) ---
   ELASTICSEARCH_HOST: openmetadata-elasticsearch
   ELASTICSEARCH_PORT: "9200"
@@ -48,15 +48,15 @@ x-openmetadata-env: &openmetadata-env
   RSA_PUBLIC_KEY_FILE_PATH: ./conf/public_key.der
   RSA_PRIVATE_KEY_FILE_PATH: ./conf/private_key.der
   JWT_ISSUER: open-metadata.org
-  JWT_KEY_ID: "Gb389a-9f76-gdjs-a92j-0242bk94356"
+  JWT_KEY_ID: "${OM_JWT_KEY_ID:-Gb389a-9f76-gdjs-a92j-0242bk94356}"
   # --- Адрес API и пайплайнов ---
   SERVER_HOST_API_URL: http://openmetadata-server:8585/api
   PIPELINE_SERVICE_CLIENT_ENDPOINT: http://openmetadata-ingestion:8080
   PIPELINE_SERVICE_CLIENT_VERIFY_SSL: no-ssl
-  AIRFLOW_USERNAME: admin
-  AIRFLOW_PASSWORD: admin
+  AIRFLOW_USERNAME: ${AIRFLOW_ADMIN_USER:-admin}
+  AIRFLOW_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD:-admin}
   AIRFLOW_TIMEOUT: "10"
-  FERNET_KEY: "jJ/9sz0g0OHxsfxOoSfdFdmk3ysNmPRnH3TUAbz3IHA="
+  FERNET_KEY: "${OM_FERNET_KEY:-jJ/9sz0g0OHxsfxOoSfdFdmk3ysNmPRnH3TUAbz3IHA=}"
   SECRET_MANAGER: db
 
 services:
@@ -77,13 +77,13 @@ services:
     container_name: openmetadata-postgres
     restart: unless-stopped
     environment:
-      POSTGRES_DB: openmetadata_db
-      POSTGRES_USER: openmetadata_user
-      POSTGRES_PASSWORD: openmetadata_password
+      POSTGRES_DB: ${OM_DB_NAME:-openmetadata_db}
+      POSTGRES_USER: ${OM_DB_USER:-openmetadata_user}
+      POSTGRES_PASSWORD: ${OM_DB_PASSWORD:-openmetadata_password}
     volumes:
       - om_pg_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U openmetadata_user -d openmetadata_db"]
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 15s
       timeout: 10s
       retries: 10
@@ -175,9 +175,7 @@ services:
     image: openmetadata/ingestion:1.10.0
     container_name: openmetadata-ingestion
     restart: "no"
-    entrypoint: ["sleep", "infinity"]
-    environment:
-      FERNET_KEY: "jJ/9sz0g0OHxsfxOoSfdFdmk3ysNmPRnH3TUAbz3IHA="
+    command: ["sleep", "infinity"]
     depends_on:
       openmetadata-server:
         condition: service_healthy
@@ -186,6 +184,8 @@ services:
       - ./openmetadata/ingestion:/ingestion:ro
       # DQ-тесты (только чтение)
       - ./openmetadata/tests:/tests:ro
+      # Артефакты dbt для lineage (после dbt docs generate; dbt_project/target)
+      - ./dbt_project/target:/dbt/target:ro
     networks:
       - bank-dwh-net
 

@@ -211,21 +211,56 @@ docker restart bank-dwh-superset
 ## 8. Airflow + dbt
 
 Airflow запускает dbt-модели и может запускать ingestion метаданных OpenMetadata.
-
-Поднять все стеки:
+Стеки поднимаются по порядку (сначала тренировочная база — она создаёт сеть
+`bank_dwh_training_default`, затем OpenMetadata и Airflow):
 
 ```bash
-docker compose -f docker-compose.training.yml -f docker-compose.openmetadata.yml -f docker-compose.airflow.yml up -d
+# 1. Основной стек (PostgreSQL + Superset)
+docker compose -f docker-compose.training.yml up -d
+
+# 2. OpenMetadata (см. openmetadata/README.md)
+docker compose -f docker-compose.openmetadata.yml up -d
+
+# 3. Airflow
+docker compose -f docker-compose.airflow.yml up -d
 ```
+
+UI Airflow: <http://localhost:8080> (`admin` / `admin`, см. `.env.example`).
 
 Запустить DAG:
 
 ```bash
-docker compose -f docker-compose.airflow.yml exec airflow-webserver airflow dags trigger bank_dwh_pipeline
+docker compose -f docker-compose.airflow.yml exec airflow-webserver \
+  airflow dags trigger bank_dwh_pipeline
 ```
 
 Проверить lineage в OpenMetadata: откройте **UI → Explore → Lineage**.
-> TODO: lineage из dbt ещё не настроен. Для полного lineage нужна отдельная интеграция dbt с OpenMetadata и ingestion lineage.
+Lineage строится из dbt-артефактов (`manifest.json`, `catalog.json`) коннектором
+`openmetadata/ingestion/dbt_metadata.yaml` (модели используют `{{ source(...) }}`):
+
+```bash
+# 1. Сгенерировать артефакты dbt (в окружении с dbt; в контейнере — /opt/airflow/dbt)
+dbt docs generate --project-dir /opt/airflow/dbt --profiles-dir /opt/airflow/dbt
+
+# 2. Загрузить метаданные dbt и построить lineage
+docker compose -f docker-compose.openmetadata.yml exec \
+  -e OM_JWT_TOKEN="$OM_JWT_TOKEN" \
+  openmetadata-ingestion metadata ingest -c /ingestion/dbt_metadata.yaml
+
+# 3. Обогатить каталог: Domain, Owner, Tier, тег PII
+py -3 scripts/enrich_metadata.py --dry-run   # проверка без изменений
+py -3 scripts/enrich_metadata.py            # применение (OM_JWT_TOKEN в env)
+```
+
+> Если `dbt` и `metadata` доступны в одном окружении, шаги 1–2 — одна команда:
+> `dbt docs generate && metadata ingest -c dbt_metadata.yaml`.
+> TODO: lineage и обогащение каталога не проверялись запуском (нужен Docker).
+
+> TODO: образ `apache/airflow:2.10.0` не содержит `dbt` (dbt-postgres) и CLI
+> `metadata` (openmetadata-ingestion), поэтому задачи DAG `dbt_run`, `dbt_test`,
+> `om_ingest` на стандартном образе не выполнятся. Нужен кастомный образ
+> Airflow с этими пакетами (версии закрепить) — см. TODO в
+> `docker-compose.airflow.yml` и `airflow/dags/bank_dwh_pipeline.py`.
 
 Краткая инструкция по локальному запуску dbt: [dbt_project/README.md](dbt_project/README.md).
 
@@ -252,4 +287,33 @@ git push
 | [docs/DATA_QUALITY.md](docs/DATA_QUALITY.md) | Правила качества данных: измерения, обязательные поля, коды и диапазоны, учебные дефекты, SQL-проверки |
 | [docs/GLOSSARY.md](docs/GLOSSARY.md) | Словарь терминов: таблицы, поля, DWH, SQL, DQ, OpenMetadata, банковская предметная область |
 | [docs/AUDIT.md](docs/AUDIT.md) | Аудит проекта и план улучшений |
+| [docs/INCIDENT_PLAYBOOK.md](docs/INCIDENT_PLAYBOOK.md) | Инцидент-плейбук DQ FAIL: триггер, действия, эскалация, RCA |
+| [contracts/dm_loan_daily.yaml](contracts/dm_loan_daily.yaml) | Контракт витрины `dm.loan_daily`: владелец, SLA, схема, DQ-ожидания, эскалация |
+| [docs/DATA_DICTIONARY.md](docs/DATA_DICTIONARY.md) | Словарь данных: таблицы, колонки, типы, описания, зерно |
+| [docs/DQ_REGISTRY.md](docs/DQ_REGISTRY.md) | Реестр DQ-требований ЗОМ для `dm.loan_daily`: требование → правило → тест → инцидент |
+| [scripts/reconcile_loan_daily.py](scripts/reconcile_loan_daily.py) | Канонический скрипт сверки двух CSV-выгрузок (витрина vs ABS): Decimal, фильтр периода, outer merge с `indicator` |
+| [scripts/om_test_cases.py](scripts/om_test_cases.py) | REST-скрипт OpenMetadata: создание TestCase `tableCustomSQLQuery` и список упавших тестов |
 | [openmetadata/README.md](openmetadata/README.md) | Стек OpenMetadata: запуск, ingestion, DQ-тесты, UI |
+| [Bases/05_dq_checks.sql](Bases/05_dq_checks.sql) | Готовый набор DQ-проверок: единый отчёт `check_category, check_name, violations, expected, status` (статусы `OK` / `KNOWN_DEFECT` / `UNEXPECTED`; точные expected) |
+| [tests/test_reconcile_loan_daily.py](tests/test_reconcile_loan_daily.py) | Pytest-тесты `scripts/reconcile_loan_daily.py` на in-memory DataFrame (совпадение, пропуск, лишнее, сумма, дубли; без БД и Docker) |
+| [requirements-dev.txt](requirements-dev.txt) | Закреплённые версии зависимостей для проверок и CI (PyYAML, sqlfluff, pandas, requests, pytest) |
+
+Пароли в `*.yml` и `.env.example` — тренировочные, только для локального запуска;
+не используйте их в реальных окружениях. Лицензия — [LICENSE](LICENSE).
+
+## 11. Разработка и проверка
+
+Зависимости для локальной проверки и CI закреплены в [requirements-dev.txt](requirements-dev.txt)
+(PyYAML, sqlfluff, pandas, requests, pytest):
+
+```bash
+pip install -r requirements-dev.txt
+py -3 -m pytest tests -q
+```
+
+Автотесты `tests/test_reconcile_loan_daily.py` проверяют `scripts/reconcile_loan_daily.py`
+на in-memory DataFrame (без БД и Docker): совпадение, пропуск в DWH, лишнее в DWH,
+расхождение суммы, дубли в DWH, а также `load()` (rows_cnt, период, формат даты).
+Валидация YAML/compose/SQL/Markdown-ссылок и запуск pytest — в
+[`.github/workflows/ci.yml`](.github/workflows/ci.yml) (jobs `validate` и `test-scripts`).
+Правила `AGENTS.md` по-прежнему запрещают запуск Docker/psql/dbt при подготовке правок.

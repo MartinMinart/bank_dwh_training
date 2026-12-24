@@ -5,4 +5,4 @@ select
     due_date,
     amount,
     payment_status
-from src.payments
+from {{ source('src', 'payments') }}

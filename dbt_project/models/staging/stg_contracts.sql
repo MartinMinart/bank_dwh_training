@@ -9,4 +9,4 @@ select
     loan_amount,
     currency_code,
     updated_at
-from src.contracts
+from {{ source('src', 'contracts') }}

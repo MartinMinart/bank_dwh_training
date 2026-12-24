@@ -91,7 +91,7 @@
 | ETL / ELT | Извлечение, преобразование, загрузка | Как данные попадают в слой; в тренажёре всё делает один скрипт `Bases/01_init_bank_dwh.sql` |
 | CDC | Change Data Capture | Захват изменений источника; в проекте не используется, история договоров подана таблицей `src.contract_versions` |
 | S2T (Source-to-Target) | Соответствие полей источника и приёмника | Например, `daily_balances.balance_date` → `dm.loan_daily.report_date` |
-| Data Lineage | Прослеживаемость данных от источника до витрины | Вкладка Lineage в OpenMetadata; в репозитории связи `src → dds → dm` пока не описаны (TODO в `openmetadata/README.md`) |
+| Data Lineage | Прослеживаемость данных от источника до витрины | Вкладка Lineage в OpenMetadata; реализовано: `openmetadata/ingestion/dbt_metadata.yaml` (dbt-модели `stg_contracts`, `stg_payments`, `dm_loan_daily`) и `scripts/enrich_metadata.py`; не проверено на Docker (TODO в `openmetadata/README.md`) |
 | Data Catalog | Каталог данных и метаданных | Здесь — OpenMetadata (`docker-compose.openmetadata.yml`) |
 | Архитектурное упрощение | Витрина строится из `src`, минуя `dds` | `dm.loan_daily` = `src.daily_balances` JOIN `src.contracts`; в реальном проекте витрину строят из `dds` (см. `Bases/ER_DIAGRAM.md`) |
 
@@ -187,9 +187,9 @@
 | `testDefinitionName` | Тип тестового определения | `tableRowCountToBeBetween` (число строк), `columnValuesToBeNotNull` (NULL), `columnValuesToBeBetween` (границы суммы), `tableCustomSQLQuery` (кастомный SQL) |
 | `parameterValues` | Параметры теста | `minValue`, а для SQL-теста — `strategy`, `operator`, `threshold`, `sqlExpression` |
 | `strategy: ROWS` | Стратегия сравнения по строкам | В `tableCustomSQLQuery`: запрос возвращает нарушения, тест проходит при `operator: "<="` и `threshold: "0"` |
-| `lineage` | Прослеживаемость | Вкладка Lineage в карточке таблицы; для `src → dds → dm` пока не заведена — TODO в `openmetadata/README.md` |
+| `lineage` | Прослеживаемость | Вкладка Lineage в карточке таблицы; реализовано: `openmetadata/ingestion/dbt_metadata.yaml` (dbt-коннектор) и `scripts/enrich_metadata.py`; не проверено на Docker (TODO в `openmetadata/README.md`) |
 | `glossary` (как сущность каталога) | Глоссарий в OpenMetadata | Сущность каталога для бизнес-терминов и их определений, связанных с колонками. TODO: в этом проекте через CLI/YAML не заводился — в `openmetadata/README.md` описания нет; источник терминов — этот файл |
-| Classification / Tag | Классификация и тег | Механизм разметки колонок (например, тип данных, чувствительность) в каталоге. В проекте не настроена — TODO: нужны ли теги чувствительности (`PII`) для `clients.full_name`, `birth_date`? |
+| Classification / Tag | Классификация и тег | Механизм разметки колонок (например, тип данных, чувствительность) в каталоге. Реализовано: домены/владельцы/тиры из `dbt meta` (`openmetadata/ingestion/dbt_metadata.yaml`) и тег `PII` на `src.clients` через `scripts/enrich_metadata.py`; не проверено на Docker (TODO в `openmetadata/README.md`) |
 | `JWT` (JSON Web Token) | Токен доступа к API | Ingestion и DQ-тесты ходят в API OpenMetadata по JWT; в YAML подставляется как `jwtToken: ${OM_JWT_TOKEN}` |
 | `OM_JWT_TOKEN` | Переменная окружения с токеном | Берётся через `export` (bash) или `$env:OM_JWT_TOKEN` (PowerShell); при 401 получить новый (`openmetadata/README.md` §3) |
 | `bot` / `ingestion-bot` | Служебный аккаунт для ingestion | Токен можно выпустить в UI: Settings → Bots → ingestion-bot → Generate Token; в compose — `AUTHORIZER_INGESTION_PRINCIPALS: [ingestion-bot]` |

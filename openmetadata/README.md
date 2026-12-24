@@ -6,6 +6,11 @@ PostgreSQL, DQ-тесты витрины `dm.loan_daily` и lineage между �
 Стек живёт в отдельном файле `docker-compose.openmetadata.yml` и **не меняет**
 `docker-compose.training.yml` и SQL-скрипты инициализации.
 
+DQ-требования («требование → правило → тест → инцидент») —
+[docs/DQ_REGISTRY.md](../docs/DQ_REGISTRY.md), действия при FAIL —
+[docs/INCIDENT_PLAYBOOK.md](../docs/INCIDENT_PLAYBOOK.md), формальный контракт
+витрины — [contracts/dm_loan_daily.yaml](../contracts/dm_loan_daily.yaml).
+
 ## Состав
 
 | Файл | Назначение |
@@ -124,7 +129,7 @@ docker compose -f docker-compose.openmetadata.yml exec \
 | `loan_daily_row_count_min_1` | в витрине минимум 1 строка (`tableRowCountToBeBetween`, min = 1) |
 | `loan_daily_report_date_not_null` | `report_date` без NULL (`columnValuesToBeNotNull`) |
 | `loan_daily_balance_amount_non_negative` | `balance_amount >= 0` (`columnValuesToBeBetween`, min = 0) |
-| `loan_daily_vs_abs_reconciliation` | кастомный SQL: сверка `dm.loan_daily` с `src.abs_balances` (дубли, пропуски, расхождение суммы) |
+| `loan_daily_vs_abs_reconciliation` | кастомный SQL: сверка `dm.loan_daily` с `src.abs_balances` (дубли, пропуски, расхождение суммы; защита от пустого ABS — строка-нарушение `ABS пуст`) |
 
 > Учебный момент: в витрине намеренно оставлены дефекты (удалены строки
 > `contract_id % 257 = 0`, продублированы `contract_id % 503 = 0`, в ABS есть
@@ -141,8 +146,9 @@ docker compose -f docker-compose.openmetadata.yml exec \
 - Логин: `admin@open-metadata.org` / `admin`
 - Каталог: **Databases → bank_dwh_training → bank_dwh_training → dm → loan_daily**
 - Результаты тестов: карточка таблицы → вкладка **Data Quality**
-- Lineage: карточка таблицы → вкладка **Lineage** (появится после того, как
-  будет заведена связь между таблицами; см. TODO ниже)
+- Lineage: карточка таблицы → вкладка **Lineage** (рёбра dbt-моделей
+  появляются после `metadata ingest -c /ingestion/dbt_metadata.yaml`,
+  см. README.md §8 и TODO ниже)
 
 ## Остановка и очистка
 
@@ -183,10 +189,12 @@ docker compose -f docker-compose.openmetadata.yml down -v
   потому что полноценный Airflow в тренировочный стек не входит. Пайплайны из
   UI (расписание ingestion) в таком режиме не работают — запуск только через
   `docker compose exec`.
-- TODO: lineage между `src` → `dds` → `dm` в этом репозитории не описан
-  (нет dbt/Airflow-пайплайнов, из которых OpenMetadata строит lineage
-  автоматически). Варианты: описать связи вручную через UI/API или добавить
-  dbt-проект. Требует решения.
+- TODO: lineage через dbt-коннектор (`openmetadata/ingestion/dbt_metadata.yaml`)
+  и обогащение каталога (`scripts/enrich_metadata.py`) добавлены, но не
+  проверялись запуском. Полный lineage `src` → `dds` → `dm` требует
+  dbt-моделей для слоя `dds` (сейчас dbt покрывает `stg_contracts`,
+  `stg_payments`, `dm_loan_daily`); связи dbt-моделей привязываются к таблицам
+  каталога после ingestion.
 - TODO: в SPEC.md имена колонок `total_amount` и `report_date` для
   `src.abs_balances` не совпадают с реальной схемой (`balance_amount`,
   `balance_date`). В файлах использованы фактические имена.

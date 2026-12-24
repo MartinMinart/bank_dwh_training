@@ -15,10 +15,33 @@ sources:
 
 models:
   - name: dm_loan_daily
+    description: >
+      Учебная dbt-модель витрины dm.loan_daily: срез остатков на отчётную дату
+      с риском-метриками (overdue_days, overdue_amount, interest_rate).
+      Материализуется в схеме dbt (profiles.yml), не перезаписывая dm.loan_daily.
+    # Метаданные governance: используются в dbt lineage/каталоге OpenMetadata
+    # и скриптом scripts/enrich_metadata.py
+    meta:
+      domain: "Витрины"
+      owner: "analytics"
+      tier: "Tier1"
+    config:
+      # Контракт модели dbt: сверка имён и типов колонок при сборке
+      contract:
+        enforced: true
     columns:
-      - name: balance_date
+      - name: report_date
+        data_type: date
+        description: "Отчётная дата среза (dm.loan_daily.report_date)."
+        tests:
+          - not_null
+      - name: contract_id
+        data_type: bigint
+        description: "Идентификатор договора."
         tests:
           - not_null
       - name: balance_amount
+        data_type: numeric(18,2)
+        description: "Остаток основного долга на отчётную дату."
         tests:
           - not_null
