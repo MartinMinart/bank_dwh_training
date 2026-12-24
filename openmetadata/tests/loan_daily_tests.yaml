@@ -57,19 +57,11 @@ processor:
       #    (SPEC: total_amount >= 0; в схеме колонка balance_amount).
       - name: loan_daily_balance_amount_non_negative
         description: "balance_amount (в SPEC — total_amount) должен быть >= 0"
-        testDefinitionName: tableCustomSQLQuery
+        testDefinitionName: columnValuesToBeBetween
+        columnName: balance_amount
         parameterValues:
-          - name: strategy
-            value: "ROWS"
-          - name: operator
-            value: "<="
-          - name: threshold
+          - name: minValue
             value: "0"
-          - name: sqlExpression
-            value: |
-              SELECT *
-              FROM dm.loan_daily
-              WHERE balance_amount < 0
 
       # 4. Кастомный SQL-тест: сверка витрины dm.loan_daily с эталоном
       #    src.abs_balances на последнюю отчётную дату

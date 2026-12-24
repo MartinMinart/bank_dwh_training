@@ -291,6 +291,10 @@ orphan-запись.
 
 ## 9. Примеры SQL-проверок (PostgreSQL)
 
+> Готовый исполняемый набор проверок ниже сведён в один отчёт:
+> [Bases/05_dq_checks.sql](../Bases/05_dq_checks.sql) (колонки
+> `check_category, check_name, violations, expected, status`).
+
 Запросы — шаблоны контроля для PostgreSQL 15. Во всех примерах:
 
 - **0 строк / 0 нарушений** — правило выполнено (норма);

@@ -211,21 +211,37 @@ docker restart bank-dwh-superset
 ## 8. Airflow + dbt
 
 Airflow запускает dbt-модели и может запускать ingestion метаданных OpenMetadata.
-
-Поднять все стеки:
+Стеки поднимаются по порядку (сначала тренировочная база — она создаёт сеть
+`bank_dwh_training_default`, затем OpenMetadata и Airflow):
 
 ```bash
-docker compose -f docker-compose.training.yml -f docker-compose.openmetadata.yml -f docker-compose.airflow.yml up -d
+# 1. Основной стек (PostgreSQL + Superset)
+docker compose -f docker-compose.training.yml up -d
+
+# 2. OpenMetadata (см. openmetadata/README.md)
+docker compose -f docker-compose.openmetadata.yml up -d
+
+# 3. Airflow
+docker compose -f docker-compose.airflow.yml up -d
 ```
+
+UI Airflow: <http://localhost:8080> (`admin` / `admin`, см. `.env.example`).
 
 Запустить DAG:
 
 ```bash
-docker compose -f docker-compose.airflow.yml exec airflow-webserver airflow dags trigger bank_dwh_pipeline
+docker compose -f docker-compose.airflow.yml exec airflow-webserver \
+  airflow dags trigger bank_dwh_pipeline
 ```
 
 Проверить lineage в OpenMetadata: откройте **UI → Explore → Lineage**.
 > TODO: lineage из dbt ещё не настроен. Для полного lineage нужна отдельная интеграция dbt с OpenMetadata и ingestion lineage.
+
+> TODO: образ `apache/airflow:2.10.0` не содержит `dbt` (dbt-postgres) и CLI
+> `metadata` (openmetadata-ingestion), поэтому задачи DAG `dbt_run`, `dbt_test`,
+> `om_ingest` на стандартном образе не выполнятся. Нужен кастомный образ
+> Airflow с этими пакетами (версии закрепить) — см. TODO в
+> `docker-compose.airflow.yml` и `airflow/dags/bank_dwh_pipeline.py`.
 
 Краткая инструкция по локальному запуску dbt: [dbt_project/README.md](dbt_project/README.md).
 
@@ -252,4 +268,9 @@ git push
 | [docs/DATA_QUALITY.md](docs/DATA_QUALITY.md) | Правила качества данных: измерения, обязательные поля, коды и диапазоны, учебные дефекты, SQL-проверки |
 | [docs/GLOSSARY.md](docs/GLOSSARY.md) | Словарь терминов: таблицы, поля, DWH, SQL, DQ, OpenMetadata, банковская предметная область |
 | [docs/AUDIT.md](docs/AUDIT.md) | Аудит проекта и план улучшений |
+| [docs/DATA_DICTIONARY.md](docs/DATA_DICTIONARY.md) | Словарь данных: таблицы, колонки, типы, описания, зерно |
 | [openmetadata/README.md](openmetadata/README.md) | Стек OpenMetadata: запуск, ingestion, DQ-тесты, UI |
+| [Bases/05_dq_checks.sql](Bases/05_dq_checks.sql) | Готовый набор DQ-проверок (единый отчёт `check_name, violations`) |
+
+Пароли в `*.yml` и `.env.example` — тренировочные, только для локального запуска;
+не используйте их в реальных окружениях. Лицензия — [LICENSE](LICENSE).

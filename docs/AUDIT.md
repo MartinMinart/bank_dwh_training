@@ -159,3 +159,27 @@ b73cd79 Initial commit: bank_dwh_training project
 - Стек OpenMetadata и DQ-тесты **не проверялись на живом Docker** — см. список
   TODO в `openmetadata/README.md`.
 - Оценки времени — ориентировочные.
+
+---
+
+## 6. Статус закрытия (2026-12-24)
+
+Закрыто без запуска Docker (статически):
+
+| ID | Статус | Чем закрыто |
+|---|---|---|
+| A4 | закрыто | `Bases/05_dq_checks.sql` — единый SELECT-отчёт `check_category, check_name, violations, expected, status` |
+| A8 | закрыто | `.github/workflows/ci.yml` — проверка YAML, синтаксиса DAG, `docker compose config`, `sqlfluff parse`, локальных ссылок Markdown |
+| A10 | закрыто частично | `.env.example` (тренировочные значения, только локально); `docker-compose.openmetadata.yml` и `docker-compose.airflow.yml` читают значения из переменных с дефолтами. Пароли в `docker-compose.training.yml` остаются захардкожены — файл заморожен правилами |
+| A17 | закрыто | `docs/DATA_DICTIONARY.md` — словарь по всем таблицам/колонкам |
+| A18 | закрыто | `LICENSE` (MIT); ссылки на `docs/*` и `Bases/05_dq_checks.sql` есть в корневом README |
+
+Также ранее закрыты: A1 (примеры выведены из Git), A2 (README переписан),
+A6 (дата в SQL-тесте берётся из `MAX(balance_date)` в `src.abs_balances`),
+A9 (правило про `py -3` в `AGENTS.md`), A14 (`examples/` выведены из Git).
+
+Остаются открытыми (требуют запуска Docker или снятия заморозки):
+A5/A7 (генерация и витрина), A11/A12 (замороженный
+`docker-compose.training.yml`), A13/A15/A16/A19 — учебные и инфраструктурные
+улучшения. Проверка команд OpenMetadata/Airflow запуском по-прежнему не
+выполнялась.
