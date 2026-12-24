@@ -1,7 +1,7 @@
 # ============================================================
 # openmetadata/ingestion/postgres_metadata.yaml
 # ============================================================
-# Описание workflow ingestion метаданных из тренировочной базы
+# Описание workflow ingestion метаданных из демонстрационной базы
 # bank_dwh_training (PostgreSQL) в OpenMetadata.
 #
 # Запуск (из контейнера openmetadata-ingestion):
@@ -48,9 +48,11 @@ source:
           - src
           - dds
           - dm
+          - dbt
           - bank_dwh_training.src
           - bank_dwh_training.dds
           - bank_dwh_training.dm
+          - bank_dwh_training.dbt
         excludes:
           - information_schema.*
           - pg_catalog.*

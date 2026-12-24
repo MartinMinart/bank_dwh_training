@@ -1,6 +1,6 @@
 # OpenMetadata в проекте bank_dwh_training
 
-Слой метаданных для тренировочной базы: каталог таблиц и колонок, ingestion из
+Слой метаданных для демонстрационной базы: каталог таблиц и колонок, ingestion из
 PostgreSQL, DQ-тесты витрины `dm.loan_daily` и lineage между слоями.
 
 Стек живёт в отдельном файле `docker-compose.openmetadata.yml` и **не меняет**
@@ -131,11 +131,13 @@ docker compose -f docker-compose.openmetadata.yml exec \
 | `loan_daily_balance_amount_non_negative` | `balance_amount >= 0` (`columnValuesToBeBetween`, min = 0) |
 | `loan_daily_vs_abs_reconciliation` | кастомный SQL: сверка `dm.loan_daily` с `src.abs_balances` (дубли, пропуски, расхождение суммы; защита от пустого ABS — строка-нарушение `ABS пуст`) |
 
-> Учебный момент: в витрине намеренно оставлены дефекты (удалены строки
+> Демонстрационный момент: в витрине намеренно оставлены дефекты (удалены строки
 > `contract_id % 257 = 0`, продублированы `contract_id % 503 = 0`, в ABS есть
-> расхождение +250 для `contract_id % 113 = 0`). Поэтому тесты row count и
-> сверки **должны падать** — это и есть демонстрация DQ. Задача тренировки:
-> найти причины падений SQL-запросами и объяснить их.
+> расхождение +250 для `contract_id % 113 = 0`). Ожидаемо PASS:
+> row count, not null и non-negative. Ожидаемо FAIL: кастомная сверка с ABS.
+> Фактический результат OpenMetadata для кастомной сверки: `Failed`,
+> демонстрационный дефект подтверждён. Три простых TestCase остаются
+> заблокированы проблемой executable TestSuite после пересоздания service.
 
 Кастомный SQL-тест устроен так: запрос возвращает **нарушения**, тест проходит,
 если строк не больше порога (`strategy: ROWS`, `operator: "<="`, `threshold: "0"`).
@@ -160,7 +162,7 @@ docker compose -f docker-compose.openmetadata.yml down
 docker compose -f docker-compose.openmetadata.yml down -v
 ```
 
-Команда `down -v` **не** затрагивает тренировочную базу: у неё свой volume
+Команда `down -v` **не** затрагивает демонстрационную базу: у неё свой volume
 `bank_dwh_training_data` в `docker-compose.training.yml`.
 
 ## Диагностика
@@ -176,8 +178,12 @@ docker compose -f docker-compose.openmetadata.yml down -v
 
 ## TODO и открытые вопросы
 
-- TODO: команды в этом README **не проверялись запуском** — по правилам задачи
-  Docker не запускается. Первый реальный запуск может потребовать правок.
+- Проверка 24.12.2026: основные Compose-стеки, PostgreSQL, OpenMetadata,
+  Elasticsearch и ingestion-контейнер запускаются и health-check проходят.
+  PostgreSQL ingestion отработал с workflow success. Authentication в DQ
+  устранён пересозданием database service; кастомная сверка показала `Failed`
+  из-за 72 ожидаемых нарушений. Три простых TestCase требуют восстановления
+  executable TestSuite.
 - TODO: образы взяты как `openmetadata/server:1.10.0` и
   `openmetadata/ingestion:1.10.0` (Docker Hub, теги существуют). Официальный
   quickstart 1.10.0 использует `docker.getcollate.io/openmetadata/...` —
@@ -185,16 +191,15 @@ docker compose -f docker-compose.openmetadata.yml down -v
 - TODO: официальный quickstart использует образ
   `docker.getcollate.io/openmetadata/postgresql:1.10.0` для метаданных; здесь
   по SPEC взят `postgres:16-alpine` с явными пользователем и БД.
-- TODO: контейнер `openmetadata-ingestion` держится «спящим» (`sleep infinity`),
-  потому что полноценный Airflow в тренировочный стек не входит. Пайплайны из
-  UI (расписание ingestion) в таком режиме не работают — запуск только через
-  `docker compose exec`.
-- TODO: lineage через dbt-коннектор (`openmetadata/ingestion/dbt_metadata.yaml`)
-  и обогащение каталога (`scripts/enrich_metadata.py`) добавлены, но не
-  проверялись запуском. Полный lineage `src` → `dds` → `dm` требует
-  dbt-моделей для слоя `dds` (сейчас dbt покрывает `stg_contracts`,
-  `stg_payments`, `dm_loan_daily`); связи dbt-моделей привязываются к таблицам
-  каталога после ingestion.
+- Проверено запуском: контейнер `openmetadata-ingestion` держится «спящим»
+  через `bash -c 'sleep infinity'`. Отдельный Airflow поднят, но его стандартный
+  образ пока не содержит `metadata` и `dbt-postgres`. Пайплайны из UI не заменяют
+  ручной запуск через `docker compose exec` до сборки кастомного образа.
+- Кастомный ingestion-образ собран из
+  `openmetadata/Dockerfile.ingestion` с dbt-core 1.10.8 и dbt-postgres 1.9.0.
+  `dbt run`, `dbt test` и `dbt docs generate` выполнены; dbt ingestion
+  завершился Success 100%. Схема `dbt` включена в PostgreSQL filter,
+  поэтому views-модели доступны в каталоге вместе с source-таблицами.
 - TODO: в SPEC.md имена колонок `total_amount` и `report_date` для
   `src.abs_balances` не совпадают с реальной схемой (`balance_amount`,
   `balance_date`). В файлах использованы фактические имена.

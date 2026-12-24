@@ -22,12 +22,17 @@
 # проверен по структуре официальных примеров 1.10.0
 # (ingestion/src/metadata/examples/workflows/dbt*.yaml).
 #
-# TODO: проверить запуском (Docker не запускался). Особенности проекта:
+# Проверено запуском Docker 24.12.2026:
+#   - кастомный ingestion образ запускается с dbt-core 1.10.8 и dbt-postgres 1.9.0;
+#   - dbt run/test/docs generate выполнены;
+#   - dbt ingestion выполнен с serviceName: bank_dwh_training;
+#   - схема dbt добавлена в postgres schemaFilterPattern для ingestion
+#     dbt-моделей как обычных таблиц PostgreSQL.
+# Особенности проекта:
 #   - dbt-модели материализуются в схеме `dbt` (profiles.yml: schema: dbt),
 #     а не в src/dm; чтобы lineage привязался к таблицам каталога,
-#     убедитесь, что target-манифест ссылается на таблицы сервиса
-#     bank_dwh_training, либо добавьте схему `dbt` в фильтр ingestion
-#     postgres_metadata.yaml;
+#      target-манифест ссылается на таблицы сервиса
+#     bank_dwh_training;
 #   - модели используют {{ source('src', ...) }} и {{ source('dm', ...) }}
 #     (stg_contracts, stg_payments, dm_loan_daily), поэтому в dbt lineage
 #     появятся рёбра dbt-модель → исходная таблица OpenMetadata;
@@ -38,10 +43,10 @@
 source:
   # Тип коннектора — dbt
   type: dbt
-  # Имя сервиса dbt в каталоге OpenMetadata (не путать с postgres-сервисом
-  # bank_dwh_training: связь с таблицами строится по database/schema/name
-  # из manifest.json).
-  serviceName: bank_dwh_dbt
+  # Имя существующего database-сервиса PostgreSQL в OpenMetadata.
+  # Модельные и исходные связи строятся по database/schema/name из manifest.json
+  # и привязываются к сервису bank_dwh_training.
+  serviceName: bank_dwh_training
   sourceConfig:
     config:
       # Режим ingestion: только метаданные dbt-моделей
@@ -49,9 +54,9 @@ source:
       # Пути к артефактам dbt внутри контейнера openmetadata-ingestion
       dbtConfigSource:
         dbtConfigType: local
-        dbtCatalogFilePath: /dbt/target/catalog.json
-        dbtManifestFilePath: /dbt/target/manifest.json
-        dbtRunResultsFilePath: /dbt/target/run_results.json
+        dbtCatalogFilePath: /dbt_project/target/catalog.json
+        dbtManifestFilePath: /dbt_project/target/manifest.json
+        dbtRunResultsFilePath: /dbt_project/target/run_results.json
       # Обновлять описания таблиц/колонок из dbt (источник — schema.yml)
       dbtUpdateDescriptions: true
       # Забирать dbt meta / tags в OpenMetadata как теги

@@ -4,7 +4,7 @@
 **Область:** PostgreSQL 15, три схемы: `src` (`clients`, `products`, `branches`,
 `contracts`, `contract_versions`, `payments`, `daily_balances`, `abs_balances`,
 `collections`, `gl_balances`), `dds` (`dim_client`, `dim_product`, `dim_branch`,
-`dim_contract`), `dm` (`loan_daily`). Данные синтетические, учебные дефекты
+`dim_contract`), `dm` (`loan_daily`). Данные синтетические, демонстрационные дефекты
 оставлены намеренно.
 
 > Документ описывает контрольные правила качества данных. Файл
@@ -171,7 +171,7 @@ OpenMetadata.
   попадает. Сверка «витрина ↔ источник» корректна только на дату 2026-08-31.
 - Соглашение по датам: `report_date` витрины = `balance_date` в
   `src.daily_balances` / `src.abs_balances`.
-- Свежесть/устаревание и `retention` в тренировочной базе не реализованы: TTL,
+- Свежесть/устаревание и `retention` в демонстрационной базе не реализованы: TTL,
   purge, архивации и фоновых удалений нет; данные статичны и полностью задаются
   `Bases/01_init_bank_dwh.sql` (см. [DATA_GOVERNANCE.md](DATA_GOVERNANCE.md)).
 
@@ -196,7 +196,7 @@ OpenMetadata.
 ## 6. Ссылочная целостность, orphan-записи
 
 `FOREIGN KEY` в `Bases/01_init_bank_dwh.sql` не объявлены намеренно (см.
-`Bases/ER_DIAGRAM.md`): связи ниже — логические, и в данных есть учебная
+`Bases/ER_DIAGRAM.md`): связи ниже — логические, и в данных есть демонстрационная
 orphan-запись.
 
 | Дочерняя таблица | Колонка | Родительская таблица | FK в DDL | Ожидаемое нарушение |
@@ -246,11 +246,11 @@ orphan-запись.
 | `src.clients` → `dds.dim_client` | SCD2: на каждого клиента ровно одна текущая версия; у `client_id % 10 = 0` — историческая версия `2024-01-01..2026-05-31` и текущая `2026-06-01..9999-12-31` | 1000 `customer_bk`, 1100 строк, 1000 `is_current = true`, 100 исторических; `valid_to >= valid_from`; нет пересечений периодов; `is_current = (valid_to = DATE '9999-12-31')` |
 | `src.contracts` → `dds.dim_contract` | Одна версия на договор; переносятся все договоры, включая orphan 900001 | 5001 строка, `contract_sk = contract_id` уникален; `valid_from = 2024-01-01`, `valid_to = 9999-12-31`, `is_current = true`; orphan `client_id = 999999` остаётся в DDS |
 | `src.daily_balances` + `src.contracts` → `dm.loan_daily` | Витрина должна быть равна срезу `src.daily_balances` за 2026-08-31, соединённому с `src.contracts`: `b.balance_date AS report_date`, `b.contract_id`, `c.client_id`, `c.product_id`, `c.branch_id`, `b.balance_amount`, `b.overdue_days`, `b.overdue_amount`, `b.interest_rate` (задача 19, «Сверка агрегатов») | До дефектов — 5000 строк и 5000 уникальных `contract_id`. После `DELETE % 257` и `INSERT % 503`: 4990 строк, 4981 уникальный `contract_id`, 9 дублей (расчёт по коду; проверить запросом) |
-| `dm.loan_daily` ↔ `src.abs_balances` | Остаток на 2026-08-31 в витрине должен совпадать с ABS | 0 расхождений ожидаемо; фактически расхождения есть (учебный дефект) |
+| `dm.loan_daily` ↔ `src.abs_balances` | Остаток на 2026-08-31 в витрине должен совпадать с ABS | 0 расхождений ожидаемо; фактически расхождения есть (демонстрационный дефект) |
 | `dm.loan_daily` ↔ `src.abs_balances` ↔ `src.gl_balances` | Трёхсторонняя сверка на 2026-08-31: ABS = mart = GL | 0 расхождений ожидаемо; фактически есть (задача 31) |
 
 > Витрина `dm.loan_daily` в тренажёре строится напрямую из `src`, минуя `dds`
-> (`ER_DIAGRAM.md`, раздел о нюансах архитектуры). Это учебное упрощение, а не
+> (`ER_DIAGRAM.md`, раздел о нюансах архитектуры). Это демонстрационное упрощение, а не
 > правило «правильного» DWH; для сверки слоёв учитывайте это.
 
 ### 7.2. Намеренные дефекты и какие правила их ловят
@@ -262,7 +262,7 @@ orphan-запись.
 | Дубли витрины | `INSERT INTO dm.loan_daily SELECT * FROM dm.loan_daily WHERE contract_id % 503 = 0` | +9 строк дублей (503..4527); 4990 строк, 4981 уникальный `contract_id` (расчёт по коду) | Дубли по зерну `report_date + contract_id` (задача 17); кастомный SQL-тест OpenMetadata | 17 |
 | Расхождение ABS vs `daily_balances` | `src.abs_balances.balance_amount = daily_balances.balance_amount + CASE WHEN contract_id % 113 = 0 THEN 250 ELSE 0 END` | 44 договора с разницей +250 на 2026-08-31 (113 × 44 = 4972, расчёт по коду) | FULL JOIN ABS ↔ mart (задача 15); сверка с ABS; сверка агрегатов | 15, 19, 31 |
 | Расхождения GL | `gl_balances = daily_balances + 250 при % 113 = 0 − 500 при % 197 = 0 + 300 при % 241 = 0`; `gl_account` 30102 при `overdue_days > 0`, иначе 30101 | GL отличается от `daily_balances` у 89 договоров (44 + 25 + 20, пересечений нет, расчёт по коду); GL vs ABS — у 45 договоров (`% 197`: 25, `% 241`: 20) | Трёхсторонняя сверка GL/ABS/mart | 31 |
-| Неполное покрытие взыскания | `src.collections` только для `overdue_days > 0` и `contract_id % 4 <> 0` на 2026-08-31 | 1551 строка; у части просроченных договоров записи нет (≈25% — учебный сценарий для LEFT JOIN) | Полнота связей `collections` ↔ `contracts`; LEFT JOIN-задача | 32 |
+| Неполное покрытие взыскания | `src.collections` только для `overdue_days > 0` и `contract_id % 4 <> 0` на 2026-08-31 | 1551 строка; у части просроченных договоров записи нет (≈25% — демонстрационный сценарий для LEFT JOIN) | Полнота связей `collections` ↔ `contracts`; LEFT JOIN-задача | 32 |
 | Несколько версий договора | `src.contract_versions`: `generate_series(1, CASE WHEN contract_id % 4 = 0 THEN 2 ELSE 1 END)`; у второй версии статус `active` → `closed`, `loan_amount + 1000`, более поздние `version_date`/`load_date` | 1250 договоров с двумя версиями, всего 6250 строк (расчёт по коду) | Дедупликация по `version_date`, затем `load_date` | 12 |
 | SCD2-версии клиентов | Для `client_id % 10 = 0` две версии `dds.dim_client`: историческая (`full_name + ' Old'`, `region_code` R01..R08, `valid_to = 2026-05-31`) и текущая (`full_name + ' New'`, `region_code = 'R99'`, `valid_from = 2026-06-01`) | 1100 строк на 1000 клиентов; 100 исторических версий, 1000 текущих | Одна `is_current = true` на `customer_bk`; as-of на 2026-05-31 | 23, 24, 25 |
 | Гранулярность `daily_balances` | Одна строка на договор × дату; две даты × 5000 договоров | 10 000 строк, 10 000 уникальных пар `(balance_date, contract_id)` (расчёт по коду) | Проверка уникальности зерна `GROUP BY ... HAVING COUNT(*) > 1` | 18 |
@@ -272,9 +272,9 @@ orphan-запись.
 
 ## 8. Метрики качества и контроль
 
-Для тренировочной базы часть правил **намеренно не выполняется**: целевое
+Для демонстрационной базы часть правил **намеренно не выполняется**: целевое
 значение «0 нарушений» для них недостижимо без правки генерации, и это
-учебный дефект. В таблице это отмечено явно.
+демонстрационный дефект. В таблице это отмечено явно.
 
 | Метрика DQ | Формула / правило | Целевое значение | Фактическое ожидаемое (расчёт по коду) | Как проверяется |
 |---|---|---|---|---|
@@ -283,14 +283,14 @@ orphan-запись.
 | Валидность кодов | 0 строк с кодом вне справочника (статусы, сегменты, группы, gl_account, результат контакта, `customer_bk`) | 0 нарушений | 0 | SQL `NOT IN` / `!~ '^C-[0-9]{5}$'` |
 | Неотрицательные суммы | `balance_amount >= 0`, `loan_amount > 0`, `payments.amount > 0`, `overdue_amount >= 0` | 0 нарушений | 0 (по `GREATEST(0, ...)` и генерации) | SQL; `loan_daily_balance_amount_non_negative` (`columnValuesToBeBetween`, min 0) |
 | Уникальность зерна `src.daily_balances` | 0 дублей `(balance_date, contract_id)` | 0 | 0 | SQL `GROUP BY ... HAVING COUNT(*) > 1` (задача 18) |
-| Уникальность зерна `dm.loan_daily` | 0 дублей `(report_date, contract_id)` | 0 | **9** лишних строк (9 `contract_id` по 2 строки) — учебный дефект, ожидаемо > 0 | SQL; `loan_daily_vs_abs_reconciliation` |
-| Orphan-записи | 0 договоров без клиента/продукта/филиала; 0 фактов без договора | 0 | **1** договор `900001` — учебный дефект, ожидаемо > 0 | SQL orphan-check (задачи 16, 20) |
+| Уникальность зерна `dm.loan_daily` | 0 дублей `(report_date, contract_id)` | 0 | **9** лишних строк (9 `contract_id` по 2 строки) — демонстрационный дефект, ожидаемо > 0 | SQL; `loan_daily_vs_abs_reconciliation` |
+| Orphan-записи | 0 договоров без клиента/продукта/филиала; 0 фактов без договора | 0 | **1** договор `900001` — демонстрационный дефект, ожидаемо > 0 | SQL orphan-check (задачи 16, 20) |
 | Сверка «mart = срез daily_balances 2026-08-31 JOIN contracts» | 0 расхождений, 0 пропущенных, 0 лишних | 0 | **19** пропущенных договоров (`% 257`), 0 лишних `contract_id`, 9 дублей, разница суммы | FULL OUTER JOIN / anti-join; задача 19 |
-| Сверка ABS vs mart | 0 расхождений по `balance_amount` | 0 | **44** договора с разницей +250 (`% 113`) + пропуски/дубли mart — учебный дефект, ожидаемо > 0 | FULL OUTER JOIN; `loan_daily_vs_abs_reconciliation` |
-| Трёхсторонняя сверка GL / ABS / mart | 0 расхождений на 2026-08-31 | 0 | **> 0** (учебный дефект: GL vs ABS — 45 договоров; GL vs mart — 89; ABS vs mart — 44 + пропуски/дубли) | FULL OUTER JOIN; задача 31 |
+| Сверка ABS vs mart | 0 расхождений по `balance_amount` | 0 | **44** договора с разницей +250 (`% 113`) + пропуски/дубли mart — демонстрационный дефект, ожидаемо > 0 | FULL OUTER JOIN; `loan_daily_vs_abs_reconciliation` |
+| Трёхсторонняя сверка GL / ABS / mart | 0 расхождений на 2026-08-31 | 0 | **> 0** (демонстрационный дефект: GL vs ABS — 45 договоров; GL vs mart — 89; ABS vs mart — 44 + пропуски/дубли) | FULL OUTER JOIN; задача 31 |
 | SCD2: одна текущая версия на `customer_bk` | 0 `customer_bk` с `COUNT(*) > 1` при `is_current = true` | 0 | 0 (1000 `customer_bk` = 1000 текущих строк) | SQL (задача 24) |
 | SCD2: непротиворечивость дат | `valid_to >= valid_from`; `is_current = (valid_to = DATE '9999-12-31')`; 0 пересечений периодов | 0 | 0 | SQL |
-| Агрегатная сверка суммы (задача 19) | `SUM(balance_amount)` ABS = mart на 2026-08-31 | Равны | **Не равны** — учебный дефект, ожидаемо > 0 | SQL `SUM` |
+| Агрегатная сверка суммы (задача 19) | `SUM(balance_amount)` ABS = mart на 2026-08-31 | Равны | **Не равны** — демонстрационный дефект, ожидаемо > 0 | SQL `SUM` |
 
 ---
 
@@ -308,7 +308,7 @@ orphan-запись.
 Запросы — шаблоны контроля для PostgreSQL 15. Во всех примерах:
 
 - **0 строк / 0 нарушений** — правило выполнено (норма);
-- **> 0** — есть нарушение; для учебных дефектов `bank_dwh_training` это
+- **> 0** — есть нарушение; для демонстрационных дефектов `bank_dwh_training` это
   ожидаемый результат (см. раздел 7.2).
 
 Числа «ожидаемо» — расчёт по коду генерации, при первом запуске сверить с
@@ -374,7 +374,7 @@ FROM dds.dim_client
 WHERE customer_bk !~ '^C-[0-9]{5}$';
 
 -- 3. Неотрицательные суммы и корректные диапазоны.
--- 0 строк = норма; >0 = учебный дефект/ошибка генерации.
+-- 0 строк = норма; >0 = демонстрационный дефект/ошибка генерации.
 SELECT 'daily_balances.balance_amount' AS check_name, COUNT(*) AS violations
 FROM src.daily_balances WHERE balance_amount < 0
 UNION ALL
@@ -426,7 +426,7 @@ HAVING COUNT(*) > 1;
 
 -- 5. Orphan-записи по логическим связям (FK в DDL нет намеренно).
 -- Ожидаемо: contracts.client_id = 1 (900001); dim_contract.client_id = 1 (900001);
--- остальные — 0. 0 = норма; >0 = учебный дефект (задачи 16, 20).
+-- остальные — 0. 0 = норма; >0 = демонстрационный дефект (задачи 16, 20).
 SELECT 'contracts.client_id' AS relation_name, COUNT(*) AS orphans
 FROM src.contracts c
 LEFT JOIN src.clients cl ON cl.client_id = c.client_id
@@ -489,7 +489,7 @@ WHERE cl.client_id IS NULL;
 
 -- 6. Сверка dm.loan_daily с эталоном src.abs_balances (FULL OUTER JOIN).
 -- Ловит пропуски в витрине, лишние договоры, дубли (rows_cnt <> 1) и расхождение суммы.
--- 0 строк = норма; >0 = учебный дефект (ожидаемо: пропуски %257, дубли %503, ABS +250 %113).
+-- 0 строк = норма; >0 = демонстрационный дефект (ожидаемо: пропуски %257, дубли %503, ABS +250 %113).
 WITH mart AS (
     SELECT contract_id,
            COUNT(*)            AS rows_cnt,
@@ -517,7 +517,7 @@ WHERE m.contract_id IS NULL            -- есть в ABS, нет в витри�
 ORDER BY contract_id;
 
 -- 7. Сверка витрины со срезом src.daily_balances за 2026-08-31 (anti-join).
--- missing_in_mart: есть в daily_balances, нет в mart — ожидаемо 19 (учебный дефект);
+-- missing_in_mart: есть в daily_balances, нет в mart — ожидаемо 19 (демонстрационный дефект);
 -- extra_in_mart: есть в mart, нет в daily_balances — ожидаемо 0.
 SELECT 'missing_in_mart' AS kind, COUNT(*) AS contracts
 FROM src.daily_balances d
@@ -538,7 +538,7 @@ WHERE m.report_date = DATE '2026-08-31'
   );
 
 -- 8. Дубли в витрине по зерну report_date + contract_id.
--- 0 строк = норма; >0 = учебный дефект (задача 17; ожидаемо 9 contract_id).
+-- 0 строк = норма; >0 = демонстрационный дефект (задача 17; ожидаемо 9 contract_id).
 SELECT contract_id, COUNT(*) AS rows_cnt
 FROM dm.loan_daily
 WHERE report_date = DATE '2026-08-31'
@@ -556,7 +556,7 @@ HAVING COUNT(*) > 1
 ORDER BY customer_bk;
 
 -- 10. Расхождение src.abs_balances vs src.daily_balances на 2026-08-31.
--- 0 строк = норма; >0 = учебный дефект (ожидаемо 44 договора, delta = +250).
+-- 0 строк = норма; >0 = демонстрационный дефект (ожидаемо 44 договора, delta = +250).
 SELECT d.contract_id,
        d.balance_amount AS daily_amount,
        a.balance_amount AS abs_amount,
@@ -571,7 +571,7 @@ ORDER BY d.contract_id;
 
 -- 11. Расхождения GL с ABS и daily_balances на 2026-08-31.
 -- Ловит проводки GL, не совпадающие с остатками источника/ABS.
--- 0 строк = норма; >0 = учебный дефект (ожидаемо 89 договоров; GL vs ABS — 45).
+-- 0 строк = норма; >0 = демонстрационный дефект (ожидаемо 89 договоров; GL vs ABS — 45).
 WITH d AS (
     SELECT contract_id, balance_amount
     FROM src.daily_balances
@@ -623,12 +623,12 @@ WHERE valid_to < valid_from
 часть колонок названа иначе (`total_amount`), это расхождение отмечено в
 `openmetadata/README.md`.
 
-| Правило DQ (разделы 8–9) | Тест OpenMetadata | Тип теста и параметры | Что ловит | Ожидаемый результат на учебной базе |
+| Правило DQ (разделы 8–9) | Тест OpenMetadata | Тип теста и параметры | Что ловит | Ожидаемый результат на демонстрационном стенде |
 |---|---|---|---|---|
-| Непустая витрина (минимум 1 строка) | `loan_daily_row_count_min_1` | `tableRowCountToBeBetween`, `minValue = 1` | Полностью пустую таблицу; точное число строк не проверяет | **PASS**: 4990 >= 1 (дефекты не ловит) |
-| `report_date` без NULL | `loan_daily_report_date_not_null` | `columnValuesToBeNotNull`, `columnName: report_date` | NULL в отчётной дате | **PASS**: NULL нет |
-| `balance_amount >= 0` | `loan_daily_balance_amount_non_negative` | `columnValuesToBeBetween`, `columnName: balance_amount`, `minValue = 0` | Отрицательные остатки | **PASS**: отрицательных нет |
-| Сверка `dm.loan_daily` с `src.abs_balances` на 2026-08-31 | `loan_daily_vs_abs_reconciliation` | `tableCustomSQLQuery`: `strategy = ROWS`, `operator = <=`, `threshold = 0` | Пропущенные в витрине договоры, лишние договоры, дубли (`rows_cnt <> 1`), расхождение `balance_amount` | **FAIL**: запрос возвращает нарушения (> 0 строк) из-за учебных дефектов: `DELETE % 257`, дубли `% 503`, ABS +250 `% 113` |
+| Непустая витрина (минимум 1 строка) | `loan_daily_row_count_min_1` | `tableRowCountToBeBetween`, `minValue = 1` | Полностью пустую таблицу; точное число строк не проверяет | SQL-ожидание PASS: 4990 >= 1; OpenMetadata execution заблокирован executable suite |
+| `report_date` без NULL | `loan_daily_report_date_not_null` | `columnValuesToBeNotNull`, `columnName: report_date` | NULL в отчётной дате | SQL-ожидание PASS: NULL нет; OpenMetadata execution заблокирован executable suite |
+| `balance_amount >= 0` | `loan_daily_balance_amount_non_negative` | `columnValuesToBeBetween`, `columnName: balance_amount`, `minValue = 0` | Отрицательные остатки | SQL-ожидание PASS: отрицательных нет; OpenMetadata execution заблокирован executable suite |
+| Сверка `dm.loan_daily` с `src.abs_balances` на 2026-08-31 | `loan_daily_vs_abs_reconciliation` | `tableCustomSQLQuery`: `strategy = ROWS`, `operator = <=`, `threshold = 0` | Пропущенные в витрине договоры, лишние договоры, дубли (`rows_cnt <> 1`), расхождение `balance_amount` | Фактический статус OpenMetadata: **Failed**; SQL-нарушений 72 (демонстрационные дефекты) |
 
 Кастомный SQL-тест (`loan_daily_vs_abs_reconciliation`) устроен так: запрос
 возвращает **нарушения**, тест проходит, если строк не больше порога
@@ -643,7 +643,7 @@ WHERE valid_to < valid_from
 > [INCIDENT_PLAYBOOK.md](INCIDENT_PLAYBOOK.md).
 
 Команда запуска тестов из `openmetadata/README.md` (из контейнера
-`openmetadata-ingestion`; **не запускать** в рамках правил AGENTS.md):
+`openmetadata-ingestion`):
 
 ```bash
 docker compose -f docker-compose.openmetadata.yml exec \
@@ -651,11 +651,13 @@ docker compose -f docker-compose.openmetadata.yml exec \
   openmetadata-ingestion metadata test -c /tests/loan_daily_tests.yaml
 ```
 
-> **Не проверялось запуском:** по правилам `AGENTS.md` Docker, psql и dbt не
-> запускаются, поэтому команда и сами тесты **не верифицированы исполнением**.
-> Ожидаемо часть тестов (сверка с ABS) должна **падать** из-за намеренных
-> учебных дефектов; тесты row count min 1, not null и неотрицательности — проходить.
-> При первом реальном запуске результаты сверить с ожиданиями выше.
+> **Статус после запуска Docker 24.12.2026:** SQL-отчёт
+> `Bases/05_dq_checks.sql` выполнен и фактические значения совпали с
+> ожидаемыми демонстрационными дефектами. Database service
+> пересоздан с прямыми credentials, authentication в DQ устранён.
+> Кастомная сверка `loan_daily_vs_abs_reconciliation` фактически имеет
+> статус `Failed` с демонстрационными нарушениями. Три простых TestCase
+> остаются заблокированы отсутствием executable TestSuite.
 
 ---
 

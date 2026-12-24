@@ -172,10 +172,15 @@ services:
   #   работать не будет — если нужен, это отдельная задача.
   # ----------------------------------------------------------
   openmetadata-ingestion:
-    image: openmetadata/ingestion:1.10.0
+    build:
+      context: .
+      dockerfile: openmetadata/Dockerfile.ingestion
+    image: bank-dwh-training-openmetadata-ingestion:1.10.0
     container_name: openmetadata-ingestion
     restart: "no"
-    command: ["sleep", "infinity"]
+    user: "0:0"
+    entrypoint: ["/bin/bash", "-c"]
+    command: ["sleep infinity"]
     depends_on:
       openmetadata-server:
         condition: service_healthy
@@ -184,8 +189,11 @@ services:
       - ./openmetadata/ingestion:/ingestion:ro
       # DQ-тесты (только чтение)
       - ./openmetadata/tests:/tests:ro
-      # Артефакты dbt для lineage (после dbt docs generate; dbt_project/target)
-      - ./dbt_project/target:/dbt/target:ro
+      # Проект dbt для запуска моделей и генерации артефактов lineage
+      - ./dbt_project:/dbt_project
+      # Скрипты и их pytest-тесты для запуска внутри контейнера
+      - ./scripts:/scripts:ro
+      - ./tests:/tests_project:ro
     networks:
       - bank-dwh-net
 

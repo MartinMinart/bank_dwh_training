@@ -24,7 +24,7 @@
 - Если не уверен — оставь `# TODO: ...` и не угадывай.
 
 ## Контекст
-- Проект: тренировочная PostgreSQL-база bank_dwh_training.
+- Проект: демонстрационная PostgreSQL-база bank_dwh_training.
 - Слои: src → dds → dm.
 - Цель: добавить OpenMetadata (каталог, ingestion, DQ-тесты, lineage).
 - Образцы из других проектов — в `examples/`.

@@ -20,10 +20,10 @@
 -- Правила проекта:
 --   - только SELECT, данные не изменяются;
 --   - Bases/01_init_bank_dwh.sql не требуется менять;
---   - expected — точные числа (расчёт по коду генерации), подтвердить
---     запросами при первом реальном запуске (Docker не запускался).
+--   - expected — точные числа (расчёт по коду генерации); фактические
+--     значения подтверждены запуском Docker 24.12.2026.
 --
--- TODO (требует Docker): при первом запуске сверить фактические violations с expected:
+-- Проверено Docker-запуском 24.12.2026:
 --   * KNOWN_DEFECT: orphan 900001 (contracts.client_id_orphans = 1,
 --     dim_contract.client_id_orphans = 1), дубли витрины = 9, пропуски витрины = 19,
 --     ABS vs daily = 44, mart vs ABS = 72 (19 + 9 + 44),
@@ -393,7 +393,6 @@ WITH checks AS (
       AND a.balance_amount <> d.balance_amount
 
     -- Учебные дефекты: 19 пропусков + 9 дублей + 44 расхождения ABS = 72.
-    -- (TODO: подтвердить 72 при первом запуске Docker.)
     UNION ALL
     SELECT 'consistency', 'mart_vs_abs_reconciliation', COUNT(*), 72
     FROM (

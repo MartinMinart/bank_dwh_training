@@ -44,6 +44,7 @@ services:
       superset init &&
       superset run -h 0.0.0.0 -p 8088
       "
+    user: "1000:1000"
 
 volumes:
   bank_dwh_training_data:

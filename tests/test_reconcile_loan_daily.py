@@ -5,8 +5,8 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 
-import pandas as pd
-import pytest
+import pandas as pd  # pyright: ignore[reportMissingImports,reportMissingModuleSource]
+import pytest  # pyright: ignore[reportMissingImports,reportMissingModuleSource]
 
 ROOT = Path(__file__).resolve().parents[1]
 MODULE_PATH = ROOT / "scripts" / "reconcile_loan_daily.py"
@@ -102,6 +102,20 @@ def test_reconcile_duplicates_in_dwh():
     assert row["reason"] == "дубли в DWH"
     assert int(row["rows_cnt_dwh"]) == 2
     assert int(row["rows_cnt_src"]) == 1
+
+
+def test_reconcile_duplicates_in_source():
+    src = make_frame([("2026-08-31", "1", 10000, 2)])
+    dwh = make_frame([("2026-08-31", "1", 10000, 1)])
+
+    diff = reconcile(src, dwh)
+
+    assert len(diff) == 1
+    row = diff.iloc[0]
+    assert row["contract_id"] == "1"
+    assert row["reason"] == "дубли в источнике"
+    assert int(row["rows_cnt_src"]) == 2
+    assert int(row["rows_cnt_dwh"]) == 1
 
 
 def test_load_counts_rows_and_filters_period(tmp_path):

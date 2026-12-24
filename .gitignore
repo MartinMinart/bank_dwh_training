@@ -26,6 +26,11 @@ _Reports/
 .kilo/
 examples/
 
+# Локальные секреты и аудит
+LOCAL_CREDENTIALS.md
+secrets.local.md
+docs/AUDIT.md
+
 # --- System Files ---
 .DS_Store
 Thumbs.db

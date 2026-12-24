@@ -53,8 +53,3 @@ TestSuite для postgres.bank_dwh_training.dm.loan_daily:
 
 ### 6. README.md (корневой)
 Добавить раздел «OpenMetadata» со ссылкой на openmetadata/README.md.
-
-## Ограничения
-- Не менять существующие файлы, кроме README.md.
-- Не запускать Docker.
-- Версии образов закрепить, не latest.

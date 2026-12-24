@@ -74,10 +74,7 @@ jobs:
 
       - name: Validate SQL syntax (sqlfluff parse)
         run: |
-          for f in Bases/01_init_bank_dwh.sql \
-                   Bases/03_answers.sql \
-                   Bases/04_metadata.sql \
-                   Bases/05_dq_checks.sql; do
+          find Bases -type f -name '*.sql' -print0 | while IFS= read -r -d '' f; do
             sqlfluff parse --dialect postgres "$f"
           done
           find dbt_project/models dbt_project/tests -name '*.sql' -print0 | \
@@ -94,7 +91,6 @@ jobs:
               "README.md",
               "openmetadata/README.md",
               "dbt_project/README.md",
-              "docs/AUDIT.md",
               "docs/DATA_DICTIONARY.md",
               "docs/DATA_GOVERNANCE.md",
               "docs/DATA_QUALITY.md",

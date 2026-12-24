@@ -4,7 +4,6 @@
 # ============================================================
 # Каноническая сверка двух CSV-выгрузок витрины dm.loan_daily и
 # эталона src.abs_balances за полуоткрытый период [start, end).
-# Образец: examples/Python.md §1.
 #
 # Что проверяется:
 #   - колонки и пустые значения;
@@ -23,7 +22,7 @@
 #       --src-csv abs_balances.csv --dwh-csv loan_daily.csv \
 #       --period-start 2026-08-31 --period-end 2026-09-01
 #
-# TODO: реальные выгрузки из PostgreSQL делать вручную (Docker недоступен):
+# Реальные выгрузки из PostgreSQL теперь можно делать вручную (Docker запущен):
 #   \copy (SELECT balance_date AS report_date, contract_id, balance_amount
 #          FROM src.abs_balances
 #          WHERE balance_date >= DATE '2026-08-31'
@@ -32,8 +31,10 @@
 #          FROM dm.loan_daily
 #          WHERE report_date >= DATE '2026-08-31'
 #            AND report_date <  DATE '2026-09-01') TO 'loan_daily.csv' CSV HEADER
-# TODO: скрипт НЕ проверялся на реальных выгрузках (Docker не запускается);
-#   автотесты на in-memory DataFrame — tests/test_reconcile_loan_daily.py.
+# Статус проверки 24.12.2026:
+#   - функции load/reconcile покрыты in-memory pytest-тестами;
+#   - реальные CSV-выгрузки из PostgreSQL ещё не прогонялись,
+#     поэтому следующий шаг — \copy двух дат и повторный запуск скрипта.
 # ============================================================
 
 from __future__ import annotations
@@ -45,7 +46,13 @@ import sys
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 
-import pandas as pd
+try:
+    import pandas as pd  # type: ignore[import-not-found,import-untyped]
+except ModuleNotFoundError as exc:
+    raise SystemExit(
+        "Ошибка запуска: пакет pandas не установлен. "
+        "Установите его командой: python -m pip install pandas"
+    ) from exc
 
 # Ключ сверки: одна строка витрины = договор × отчётная дата.
 KEYS = ["report_date", "contract_id"]

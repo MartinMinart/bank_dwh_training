@@ -15,10 +15,7 @@ sources:
 
 models:
   - name: dm_loan_daily
-    description: >
-      Учебная dbt-модель витрины dm.loan_daily: срез остатков на отчётную дату
-      с риском-метриками (overdue_days, overdue_amount, interest_rate).
-      Материализуется в схеме dbt (profiles.yml), не перезаписывая dm.loan_daily.
+    description: "Демонстрационная dbt-модель витрины dm.loan_daily."
     # Метаданные governance: используются в dbt lineage/каталоге OpenMetadata
     # и скриптом scripts/enrich_metadata.py
     meta:

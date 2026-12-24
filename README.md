@@ -1,6 +1,6 @@
 # BANK DWH TRAINING
 
-Тренировочная PostgreSQL-база для подготовки к техническому собеседованию DWH/SQL.
+Демонстрационный PostgreSQL стенд для подготовки к техническому собеседованию DWH/SQL.
 
 ## 1. О проекте
 
@@ -10,7 +10,7 @@
 - `dds` — детальный согласованный слой с SCD2-измерениями;
 - `dm` — витрина для аналитики.
 
-В данных специально оставлены учебные дефекты для практики SQL и DQ:
+В данных специально оставлены демонстрационные дефекты для практики SQL и DQ:
 
 - orphan records (FK в БД не объявлены намеренно);
 - пропущенные и дублированные строки в витрине;
@@ -57,7 +57,7 @@ postgresql+psycopg2://trainee:trainee@postgres:5432/bank_dwh_training
 
 ## 3. OpenMetadata
 
-Каталог метаданных, ingestion из PostgreSQL, DQ-тесты и lineage живут в отдельном стеке `docker-compose.openmetadata.yml` и не меняют тренировочную базу.
+Каталог метаданных, ingestion из PostgreSQL, DQ-тесты и lineage живут в отдельном стеке `docker-compose.openmetadata.yml` и не меняют демонстрационную базу.
 
 Подробная инструкция — [openmetadata/README.md](openmetadata/README.md). Коротко:
 
@@ -83,7 +83,8 @@ docker compose -f docker-compose.openmetadata.yml exec openmetadata-ingestion \
 UI: <http://localhost:8585> (`admin@open-metadata.org` / `admin`).
 Путь в интерфейсе: **Databases → bank_dwh_training → dm.loan_daily → Data Quality**.
 
-> TODO: команды OpenMetadata не проверялись запуском (Docker в рамках аудита не запускается). Ограничения и открытые вопросы — в `openmetadata/README.md`.
+> Проверено запуском 24.12.2026: PostgreSQL, OpenMetadata, Elasticsearch,
+> ingestion и Airflow подняты. PostgreSQL ingestion выполнен; Ограничения и открытые вопросы — в `openmetadata/README.md`.
 
 ## 4. Схема
 
@@ -163,7 +164,7 @@ docker compose -f docker-compose.training.yml down -v
 docker compose -f docker-compose.training.yml up -d --build
 ```
 
-`down -v` удаляет volumes тренировочной базы.
+`down -v` удаляет volumes демонстрационной базы.
 
 ## 7. Диагностика
 
@@ -211,7 +212,7 @@ docker restart bank-dwh-superset
 ## 8. Airflow + dbt
 
 Airflow запускает dbt-модели и может запускать ingestion метаданных OpenMetadata.
-Стеки поднимаются по порядку (сначала тренировочная база — она создаёт сеть
+Стеки поднимаются по порядку (сначала демонстрационная база — она создаёт сеть
 `bank_dwh_training_default`, затем OpenMetadata и Airflow):
 
 ```bash
@@ -254,15 +255,26 @@ py -3 scripts/enrich_metadata.py            # применение (OM_JWT_TOKEN
 
 > Если `dbt` и `metadata` доступны в одном окружении, шаги 1–2 — одна команда:
 > `dbt docs generate && metadata ingest -c dbt_metadata.yaml`.
-> TODO: lineage и обогащение каталога не проверялись запуском (нужен Docker).
-
-> TODO: образ `apache/airflow:2.10.0` не содержит `dbt` (dbt-postgres) и CLI
-> `metadata` (openmetadata-ingestion), поэтому задачи DAG `dbt_run`, `dbt_test`,
-> `om_ingest` на стандартном образе не выполнятся. Нужен кастомный образ
-> Airflow с этими пакетами (версии закрепить) — см. TODO в
-> `docker-compose.airflow.yml` и `airflow/dags/bank_dwh_pipeline.py`.
+> Кастомный образ ingestion собран из
+> `openmetadata/Dockerfile.ingestion` с `dbt-core==1.10.8` и
+> `dbt-postgres==1.9.0`.
+> Стандартный образ `apache/airflow:2.10.0` всё ещё не содержит dbt и
+> `metadata`; задачи dbt/DQ из его DAG требуют отдельного кастомного образа.
 
 Краткая инструкция по локальному запуску dbt: [dbt_project/README.md](dbt_project/README.md).
+
+### Актуальный план выполнения E2E
+
+| Шаг | Статус |
+|---|---|
+| Credentials PostgreSQL для OpenMetadata DQ | Выполнено: database service пересоздан и auth error устранён |
+| Кастомный ingestion-образ с dbt-postgres | Выполнено: dbt-core 1.10.8 и dbt-postgres 1.9.0 |
+| dbt run/test/docs generate | Выполнено: 3 модели, 14 тестов, manifest/catalog/run_results |
+| dbt lineage ingestion | Выполнено: workflow Success 100%; схема `dbt` добавлена в PostgreSQL filter |
+| enrichment dry-run | Выполнено: domains, owners, Tier и PII запланированы |
+| DQ кастомной сверки | Выполнено: OpenMetadata TestCase имеет статус Failed как демонстрационный дефект |
+| scripts и pytest | Выполнено: reconcile, enrich dry-run, failed-test report; 9 pytest-тестов |
+| Airflow DAG | Частично заблокирован: стандартный Airflow образ не содержит dbt/metadata |
 
 ## 9. Работа с Git
 
@@ -284,9 +296,8 @@ git push
 | Документ | Содержание |
 |---|---|
 | [docs/DATA_GOVERNANCE.md](docs/DATA_GOVERNANCE.md) | Управление данными: принципы, роли, домены, процессы, data lineage, data contract |
-| [docs/DATA_QUALITY.md](docs/DATA_QUALITY.md) | Правила качества данных: измерения, обязательные поля, коды и диапазоны, учебные дефекты, SQL-проверки |
+| [docs/DATA_QUALITY.md](docs/DATA_QUALITY.md) | Правила качества данных: измерения, обязательные поля, коды и диапазоны, демонстрационные дефекты, SQL-проверки |
 | [docs/GLOSSARY.md](docs/GLOSSARY.md) | Словарь терминов: таблицы, поля, DWH, SQL, DQ, OpenMetadata, банковская предметная область |
-| [docs/AUDIT.md](docs/AUDIT.md) | Аудит проекта и план улучшений |
 | [docs/INCIDENT_PLAYBOOK.md](docs/INCIDENT_PLAYBOOK.md) | Инцидент-плейбук DQ FAIL: триггер, действия, эскалация, RCA |
 | [contracts/dm_loan_daily.yaml](contracts/dm_loan_daily.yaml) | Контракт витрины `dm.loan_daily`: владелец, SLA, схема, DQ-ожидания, эскалация |
 | [docs/DATA_DICTIONARY.md](docs/DATA_DICTIONARY.md) | Словарь данных: таблицы, колонки, типы, описания, зерно |
@@ -298,7 +309,7 @@ git push
 | [tests/test_reconcile_loan_daily.py](tests/test_reconcile_loan_daily.py) | Pytest-тесты `scripts/reconcile_loan_daily.py` на in-memory DataFrame (совпадение, пропуск, лишнее, сумма, дубли; без БД и Docker) |
 | [requirements-dev.txt](requirements-dev.txt) | Закреплённые версии зависимостей для проверок и CI (PyYAML, sqlfluff, pandas, requests, pytest) |
 
-Пароли в `*.yml` и `.env.example` — тренировочные, только для локального запуска;
+Пароли в `*.yml` и `.env.example` — демонстрационные, только для локального запуска;
 не используйте их в реальных окружениях. Лицензия — [LICENSE](LICENSE).
 
 ## 11. Разработка и проверка

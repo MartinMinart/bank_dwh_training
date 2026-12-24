@@ -1,5 +1,4 @@
 -- BANK DWH TRAINING — ANSWERS
--- Не открывай этот файл до самостоятельной попытки.
 
 -- 1
 SELECT contract_id, contract_number, loan_amount, status

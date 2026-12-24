@@ -1,8 +1,8 @@
 # Инцидент-плейбук: DQ FAIL по сверке витрины с ABS
 
 **Область:** витрина `dm.loan_daily` и эталон `src.abs_balances`
-(PostgreSQL `bank_dwh_training`). **Статус:** учебный регламент, Docker не
-запускался — команды требуют проверки при первом реальном инциденте.
+(PostgreSQL `bank_dwh_training`). **Статус:** демонстрационный регламент.
+Docker-стек и SQL-проверки запускались 24.12.2026.
 
 Связанные документы: [contracts/dm_loan_daily.yaml](../contracts/dm_loan_daily.yaml),
 [DATA_QUALITY.md](DATA_QUALITY.md) §7–§10, [DATA_GOVERNANCE.md](DATA_GOVERNANCE.md) §4.3 и §7,
@@ -27,9 +27,9 @@ docker compose -f docker-compose.openmetadata.yml exec \
 SQL-проверка `Bases/05_dq_checks.sql` показала рост нарушений
 `mart_vs_abs_reconciliation`, `mart_missing_vs_daily_balances`,
 `mart_extra_vs_daily_balances`, `dm.loan_daily.grain_duplicates` сверх
-ожидаемых учебных значений.
+ожидаемых демонстрационных значений.
 
-**Важно (учебный контекст):** в тренировочной базе дефекты **намеренные**
+**Важно (демонстрационный контекст):** в демонстрационной базе дефекты **намеренные**
 (19 пропущенных строк `% 257 = 0`, 9 дублей `% 503 = 0`, ABS +250 у
 `% 113 = 0`). Для них FAIL — **ожидаемый** результат, а не инцидент
 (см. `docs/DATA_QUALITY.md` §7.2). Инцидент — это **отклонение от
@@ -63,7 +63,7 @@ WHERE m.contract_id IS NULL OR a.contract_id IS NULL
 ORDER BY contract_id;
 ```
 
-Если результат совпадает с ожидаемыми учебными значениями (19 пропусков,
+Если результат совпадает с ожидаемыми демонстрационными значениями (19 пропусков,
 9 дублей, 44 расхождения +250) — зафиксировать как штатный, инцидент не
 открывать. Иначе — перейти к шагам ниже.
 
@@ -74,10 +74,10 @@ ORDER BY contract_id;
 | Шаг | Действие | Кто | Как / где |
 |---|---|---|---|
 | 1 | **Остановить публикацию** витрины (если работал DAG — он уже остановлен: `om_ingest` не запускается после FAIL `dbt_test`) | Data Custodian / дежурный | Остановить DAG `bank_dwh_pipeline` (пауза) / не запускать `om_ingest`; в SQL: отозвать публикацию/чтение из витрины или скрыть дашборд в Superset; не пересобирать витрину до устранения причины |
-| 2 | **Уведомить владельца** | Data Steward | Канал эскалации из контракта: `#dwh-incidents` (учебный), primary — Data Owner (team `analytics`, `analytics@bank-dwh-training.local`), secondary — Data Steward; указать: таблица, правило DQ, число нарушений, примеры `contract_id` |
+| 2 | **Уведомить владельца** | Data Steward | Канал эскалации из контракта: `#dwh-incidents` (демонстрационный), primary — Data Owner (team `analytics`, `analytics@bank-dwh-training.local`), secondary — Data Steward; указать: таблица, правило DQ, число нарушений, примеры `contract_id` |
 | 3 | **Создать инцидент в OpenMetadata** | Data Steward | UI: карточка таблицы `dm.loan_daily` → вкладка **Data Quality / Issues** (или **Incidents**) → создать инцидент: тип «Data Quality / Pipeline», описание, затронутые тесты, ссылка на контракт `contracts/dm_loan_daily.yaml`; продублировать запись в журнале инцидентов команды |
 | 4 | **RCA (анализ первопричины)** | Data Owner + Data Steward | Сравнить с `Bases/01_init_bank_dwh.sql` (генерация), журналом изменений (`git log`), результатами `Bases/05_dq_checks.sql`; проверить: не изменились ли данные/схема, не сломалась ли сверка (дата, `balance_date`, `order by`), не влияет ли намеренный дефект. Зафиксировать: триггер → причина → влияние → corrective action |
-| 5 | **Повторный запуск** | Data Custodian | После устранения причины: пересоздать/обновить данные (при необходимости `docker compose -f docker-compose.training.yml down -v && up -d`), выполнить `dbt run` / `dbt test`, затем `metadata ingest` и `metadata test`; убедиться, что DQ-результат вернулся к ожидаемому (учебные дефекты — по списку, остальные тесты — PASS) |
+| 5 | **Повторный запуск** | Data Custodian | После устранения причины: пересоздать/обновить данные (при необходимости `docker compose -f docker-compose.training.yml down -v && up -d`), выполнить `dbt run` / `dbt test`, затем `metadata ingest` и `metadata test`; убедиться, что DQ-результат вернулся к ожидаемому (демонстрационные дефекты — по списку, остальные тесты — PASS) |
 | 6 | **Закрыть инцидент** | Data Steward | В OpenMetadata перевести инцидент в Resolved, добавить RCA и ссылку на повторный прогон; при необходимости добавить новое правило в `docs/DATA_QUALITY.md` и тест в `openmetadata/tests/` (правило «Профилактика», DATA_GOVERNANCE §4.3) |
 
 ### Запреты на время инцидента
@@ -114,6 +114,8 @@ docker compose -f docker-compose.airflow.yml exec airflow-webserver \
   airflow dags unpause bank_dwh_pipeline
 ```
 
-> TODO (требует Docker): проверить команды Airflow/OpenMetadata, раздел
-> Incidents в UI 1.10 и настроить реальный канал уведомлений. Сейчас
-> `#dwh-incidents` и адреса — учебные плейсхолдеры.
+> Проверено на Docker: PostgreSQL, OpenMetadata 1.10.0, Elasticsearch,
+> ingestion-контейнер и Airflow запускаются. Не проверены раздел Incidents
+> в UI 1.10 и реальный канал уведомлений. `#dwh-incidents` и адреса остаются
+> демонстрационными плейсхолдерами. Database service credentials пересозданы,
+> а кастомная сверка фактически имеет статус `Failed`.

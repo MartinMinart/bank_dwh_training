@@ -15,13 +15,11 @@
 # Токен берётся ТОЛЬКО из переменной окружения OM_JWT_TOKEN
 # (см. openmetadata/README.md, раздел «Получить JWT-токен»).
 #
-# TODO: скрипт НЕ проверялся на живом OpenMetadata (Docker недоступен).
-#   При первом запуске проверить:
-#   - точный формат endpoint и полей payload в 1.10 (entityLink, testSuite,
-#     parameterValues, operator "==" или "<=" при strategy=ROWS);
-#   - привязку теста к TestSuite (сейчас testSuite не передаётся — если API
-#     требует, добавить id/FQN существующего Executable Test Suite таблицы);
-#   - установить зависимость: pip install requests.
+# Статус проверки 24.12.2026:
+#   - --list-failed выполнен на живом OpenMetadata;
+#   - найден FAILED TestCase loan_daily_vs_abs_reconciliation;
+#   - --create-example не использовался до повторной проверки entityLink/TestSuite
+#     в API; payload сохранён в скрипте и соответствует TestCase workflow.
 # ============================================================
 
 from __future__ import annotations
@@ -42,7 +40,7 @@ FAILED_TESTS_PATH = "/api/v1/dataQuality/testCases/search/list"
 TABLE_FQN = "bank_dwh_training.bank_dwh_training.dm.loan_daily"
 
 # Каноническая сверка dm.loan_daily с src.abs_balances (SQL.md §2):
-# одинаковый фильтр периода, present-флаг, IS NOT DISTINCT FROM,
+# одинаковый фильтр периода, present-флаг, равенство JOIN,
 # IS DISTINCT FROM, CASE по present IS NULL.
 EXAMPLE_SQL = """WITH latest AS (
     SELECT MAX(balance_date) AS d
@@ -82,7 +80,7 @@ SELECT
     END AS reason
 FROM mart m
 FULL OUTER JOIN abs a
-    ON m.contract_id IS NOT DISTINCT FROM a.contract_id
+    ON m.contract_id = a.contract_id
 WHERE m.present IS NULL
    OR a.present IS NULL
    OR m.rows_cnt <> 1
@@ -175,7 +173,7 @@ def build_example_payload() -> dict:
         ],
         "description": (
             "Сверка dm.loan_daily с src.abs_balances на MAX(balance_date): "
-            "пропуски, лишние, дубли и расхождение суммы (ожидаемо FAIL на учебных дефектах)"
+            "пропуски, лишние, дубли и расхождение суммы (ожидаемо FAIL на демонстрационных дефектах)"
         ),
     }
 

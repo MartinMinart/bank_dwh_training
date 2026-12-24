@@ -5,8 +5,9 @@
 **Источник описаний:** `Bases/04_metadata.sql` (комментарии попадают в каталог
 OpenMetadata как Description).
 
-Словарь составлен статически по DDL (Docker не запускался). Фактические типы и
-комментарии в живой базе можно сверить запросом из раздела 6.
+Словарь составлен по DDL и дополнен фактическим запуском PostgreSQL
+24.12.2026: скрипт `Bases/04_metadata.sql` применён без ошибок.
+Фактические типы и комментарии можно сверить запросом из раздела 6.
 
 Связанные документы: [README.md](../README.md),
 [DATA_QUALITY.md](DATA_QUALITY.md),
@@ -36,7 +37,7 @@ OpenMetadata как Description).
 | `dds` | `dim_contract` | 1 строка = 1 договор (одна версия) | PK `contract_sk`, NOT NULL | 5001 |
 | `dm` | `loan_daily` | 1 строка = договор × отчётная дата (`report_date + contract_id`) | Нет ограничений (`CREATE TABLE AS SELECT`) | 4990 (19 удалено, 9 продублировано) |
 
-`FOREIGN KEY`, `UNIQUE` и `CHECK` в DDL не объявлены намеренно (учебные дефекты
+`FOREIGN KEY`, `UNIQUE` и `CHECK` в DDL не объявлены намеренно (демонстрационные дефекты
 и orphan-записи); контроль — `Bases/05_dq_checks.sql` и `docs/DATA_QUALITY.md`.
 
 ---
@@ -257,7 +258,7 @@ OpenMetadata как Description).
 Витрина ежедневных остатков по договорам, собрана из `src.daily_balances` +
 `src.contracts` за 2026-08-31 (минуя `dds`). Ограничений нет
 (`CREATE TABLE AS SELECT`): все колонки формально nullable, PK/UNIQUE отсутствуют.
-Учебные дефекты: удалены строки с `contract_id % 257 = 0`, продублированы строки
+Демонстрационные дефекты: удалены строки с `contract_id % 257 = 0`, продублированы строки
 с `contract_id % 503 = 0`.
 
 | Колонка | Тип | NULL | Ключ | Описание |

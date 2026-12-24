@@ -12,7 +12,7 @@
 # проверен по официальному примеру 1.10.0:
 #   ingestion/src/metadata/examples/workflows/test_suite.yaml
 #
-# ВАЖНО (учебный момент): в dm.loan_daily намеренно оставлены дефекты
+# ВАЖНО (демонстрационный момент): в dm.loan_daily намеренно оставлены дефекты
 #   (удалены строки с contract_id % 257 = 0, продублированы строки
 #   с contract_id % 503 = 0, а в src.abs_balances есть расхождение +250
 #   для contract_id % 113 = 0). Поэтому тесты row count и сверки
@@ -74,7 +74,7 @@ processor:
       #      - агрегация до JOIN;
       #      - present-флаг (TRUE AS present) в обеих CTE, чтобы отличить
       #        «строки нет» от возможного NULL-ключа;
-      #      - IS NOT DISTINCT FROM в условии JOIN;
+      #      - обычное равенство в условии JOIN (contract_id NOT NULL по зерну);
       #      - IS DISTINCT FROM для сравнения сумм;
       #      - CASE с проверкой present IS NULL для классификации причины.
       #    Запрос возвращает НАРУШЕНИЯ; 0 строк = тест пройден.
@@ -136,7 +136,7 @@ processor:
                   END AS reason
               FROM mart m
               FULL OUTER JOIN abs a
-                  ON m.contract_id IS NOT DISTINCT FROM a.contract_id
+                  ON m.contract_id = a.contract_id
               WHERE m.present IS NULL
                  OR a.present IS NULL
                  OR m.rows_cnt <> 1

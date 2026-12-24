@@ -5,11 +5,13 @@
 # Основан на docs/DATA_GOVERNANCE.md §7.4 и docs/DATA_QUALITY.md.
 #
 # Версия: 1.0.0 · Статус: active · Дата: 2026-12-24
-# Учебный проект: данные синтетические; SLA/каналы — учебные (локальный
+# Демонстрационный проект: данные синтетические; SLA/каналы — демонстрационные (локальный
 # контур), не для production.
 #
-# TODO: после первого запуска Docker подтвердить SLA и настроить реальный
-#   канал уведомлений (сейчас учебный плейсхолдер; см. docs/INCIDENT_PLAYBOOK.md).
+# Примечание: Docker/PostgreSQL и OpenMetadata были запущены 24.12.2026;
+# SLA остаётся демонстрационным полем и не подтверждён реальным операционным регламентом.
+# Канал уведомлений остаётся демонстрационным плейсхолдером
+# (см. docs/INCIDENT_PLAYBOOK.md).
 # ============================================================
 
 contract:
@@ -43,16 +45,16 @@ contract:
     key: [report_date, contract_id]
     expected_rows: 4990
     expected_unique_contracts: 4981
-    # Учебные дефекты (ожидаемы и должны ловиться тестами):
+    # Демонстрационные дефекты (ожидаемы и должны ловиться тестами):
     #   удалено 19 строк (contract_id % 257 = 0), продублировано 9 строк (% 503 = 0)
 
   sla:
     frequency: daily
     deadline: "06:00"
     timezone: "Europe/Moscow"
-    working_days: "Пн-Пт (учебный контур: данные статичны)"
+    working_days: "Пн-Пт (демонстрационный контур: данные статичны)"
     freshness_rule: "данные за отчётную дату 2026-08-31 должны быть доступны к 06:00"
-    availability: "99% в рабочие часы (учебная цель)"
+    availability: "99% в рабочие часы (демонстрационная цель)"
     recovery_time_objective: "4 часа с момента обнаружения инцидента"
     recovery_point_objective: "отчётная дата 2026-08-31 (без потерь после пересоздания тому)"
     breach_action: "уведомить Data Owner, открыть инцидент (docs/INCIDENT_PLAYBOOK.md)"
@@ -108,6 +110,11 @@ contract:
   quality:
     tests_file: "openmetadata/tests/loan_daily_tests.yaml"
     sql_checks: "Bases/05_dq_checks.sql"
+    execution_status:
+      checked_at: "2026-12-24"
+      reconciliation_test: "Failed"
+      reconciliation_reason: "демонстрационные дефекты дают 72 нарушения"
+      executable_suite_status: "требуется восстановление для трёх простых TestCase"
     expectations:
       - id: row_count_min_1
         rule: "в витрине минимум 1 строка"
@@ -125,11 +132,11 @@ contract:
         rule: "сверка dm.loan_daily с src.abs_balances на отчётную дату (пропуски, дубли, расхождение суммы)"
         test: "loan_daily_vs_abs_reconciliation (tableCustomSQLQuery, ROWS <= 0)"
         expected: FAIL
-        reason: "учебные дефекты: пропуск 19 строк (% 257), 9 дублей (% 503), ABS +250 по 44 договорам (% 113)"
+        reason: "демонстрационные дефекты: пропуск 19 строк (% 257), 9 дублей (% 503), ABS +250 по 44 договорам (% 113)"
       - id: grain_uniqueness
         rule: "нет дублей по (report_date, contract_id)"
         test: "Bases/05_dq_checks.sql: dm.loan_daily.grain_duplicates"
-        expected: "9 (учебный дефект)"
+        expected: "9 (демонстрационный дефект)"
     acceptable_discrepancies:
       - "пропущено 19 договоров (contract_id % 257 = 0)"
       - "продублировано 9 договоров (contract_id % 503 = 0)"
@@ -146,8 +153,8 @@ contract:
     pii: "Персональные данные отсутствуют (данные синтетические); тег PII стоит на src.clients"
 
   escalation:
-    # Учебный канал — плейсхолдер; при первом запуске заменить на реальный
-    channel: "#dwh-incidents (учебный канал)"
+    # Демонстрационный канал — плейсхолдер; при необходимости заменить на реальный
+    channel: "#dwh-incidents (демонстрационный канал)"
     primary:
       role: "Data Owner витрины"
       team: "analytics"

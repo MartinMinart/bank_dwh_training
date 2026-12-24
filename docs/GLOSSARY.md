@@ -1,6 +1,6 @@
 # Словарь терминов — bank_dwh_training
 
-Термины тренировочного банковского DWH: таблицы и колонки `src → dds → dm`, архитектура, SQL, Data Quality, OpenMetadata и инфраструктура. Факты сверены с `Bases/01_init_bank_dwh.sql`, `Bases/ER_DIAGRAM.md`, `Bases/04_metadata.sql`, `README.md` и файлами OpenMetadata. Там, где допустимые значения известны только из генерации данных, это оговорено явно: **ни одного `CHECK` в DDL нет**.
+Термины демонстрационного банковского DWH: таблицы и колонки `src → dds → dm`, архитектура, SQL, Data Quality, OpenMetadata и инфраструктура. Факты сверены с `Bases/01_init_bank_dwh.sql`, `Bases/ER_DIAGRAM.md`, `Bases/04_metadata.sql`, `README.md` и файлами OpenMetadata. Там, где допустимые значения известны только из генерации данных, это оговорено явно: **ни одного `CHECK` в DDL нет**.
 
 ---
 
@@ -30,7 +30,7 @@
 |---|---|---|
 | `contract_id` | Идентификатор договора | PK `src.contracts`; в `dds.dim_contract` и `dm.loan_daily` — обычная колонка (PK там `contract_sk`, у витрины PK нет вовсе); логическая ссылка из `payments`, `daily_balances`, `abs_balances`, `gl_balances`, `collections`, `contract_versions`. FK в БД не объявлен |
 | `contract_number` | Номер договора | Формат `CR-2026-NNNNNN`; `UNIQUE` в БД не объявлен |
-| `client_id` | Идентификатор клиента | PK `src.clients`; логическая ссылка из `contracts` и `dim_contract`. Может быть orphan (учебный сценарий) |
+| `client_id` | Идентификатор клиента | PK `src.clients`; логическая ссылка из `contracts` и `dim_contract`. Может быть orphan (демонстрационный сценарий) |
 | `product_id` | Идентификатор продукта | PK `src.products`; ссылка из `contracts`, `dim_contract`, `dm.loan_daily` |
 | `branch_id` | Идентификатор филиала | PK `src.branches`; ссылка из `contracts`, `dim_contract`, `dm.loan_daily` |
 | `issue_date` | Дата выдачи договора | `date`, от 2024-01-01 со сдвигом по `contract_id`; фильтр «выдан в 2026» (задача 2) |
@@ -91,7 +91,7 @@
 | ETL / ELT | Извлечение, преобразование, загрузка | Как данные попадают в слой; в тренажёре всё делает один скрипт `Bases/01_init_bank_dwh.sql` |
 | CDC | Change Data Capture | Захват изменений источника; в проекте не используется, история договоров подана таблицей `src.contract_versions` |
 | S2T (Source-to-Target) | Соответствие полей источника и приёмника | Например, `daily_balances.balance_date` → `dm.loan_daily.report_date` |
-| Data Lineage | Прослеживаемость данных от источника до витрины | Вкладка Lineage в OpenMetadata; реализовано: `openmetadata/ingestion/dbt_metadata.yaml` (dbt-модели `stg_contracts`, `stg_payments`, `dm_loan_daily`) и `scripts/enrich_metadata.py`; не проверено на Docker (TODO в `openmetadata/README.md`) |
+| Data Lineage | Прослеживаемость данных от источника до витрины | Вкладка Lineage в OpenMetadata; конфигурация dbt-моделей добавлена в `openmetadata/ingestion/dbt_metadata.yaml`; реальный lineage ожидает установку `dbt-postgres` и генерацию manifest/catalog |
 | Data Catalog | Каталог данных и метаданных | Здесь — OpenMetadata (`docker-compose.openmetadata.yml`) |
 | Архитектурное упрощение | Витрина строится из `src`, минуя `dds` | `dm.loan_daily` = `src.daily_balances` JOIN `src.contracts`; в реальном проекте витрину строят из `dds` (см. `Bases/ER_DIAGRAM.md`) |
 
@@ -161,11 +161,11 @@
 | Reconciliation / сверка | Сверка данных | Задача 19 (агрегаты ABS vs mart), задача 31 (трёхсторонняя), кастомный SQL-тест `loan_daily_vs_abs_reconciliation` |
 | Трёхсторонняя сверка | ABS ↔ GL ↔ витрина | Задача 31: `src.gl_balances` ↔ `src.abs_balances` ↔ `dm.loan_daily` за 2026-08-31, с указанием источника расхождения |
 | DQ-отчёт | Сводка метрик качества | Задача 20: число строк, NULL в ключе, дубли, отрицательные суммы, orphan records — одним SQL |
-| Учебный дефект | Намеренно внесённая ошибка | Зафиксированы в `01_init_bank_dwh.sql` и описаны в `openmetadata/tests/loan_daily_tests.yaml`; DQ-тесты row count и сверки должны падать |
+| Демонстрационный дефект | Намеренно внесённая ошибка | Зафиксированы в `01_init_bank_dwh.sql` и описаны в `openmetadata/tests/loan_daily_tests.yaml`; DQ-тесты row count и сверки должны падать |
 | Data Contract | Контракт на данные | Соглашение о структуре, смысле, качестве и SLA набора данных; в проекте как формальный файл — см. `DATA_GOVERNANCE.md` |
 | Threshold / threshold value | Порог прохождения теста | В `loan_daily_tests.yaml`: `strategy: ROWS`, `operator: "<="`, `threshold: "0"` — тест проходит, если нарушений не больше порога |
 | Sensitivity (порог чувствительности) | Допустимое отклонение | В текущих тестах проекта не задан: порог 0 строк, любое расхождение считается дефектом. TODO: нужен ли допустимый процент расхождения для сверки ABS/GL — вопрос к `DATA_QUALITY.md` |
-| `COMMENT ON` как источник DQ-описаний | Описание ожиданий в БД | `Bases/04_metadata.sql` фиксирует зерно и учебные дефекты прямо в комментариях таблиц |
+| `COMMENT ON` как источник DQ-описаний | Описание ожиданий в БД | `Bases/04_metadata.sql` фиксирует зерно и демонстрационные дефекты прямо в комментариях таблиц |
 
 ## 7. OpenMetadata
 
@@ -187,9 +187,9 @@
 | `testDefinitionName` | Тип тестового определения | `tableRowCountToBeBetween` (число строк), `columnValuesToBeNotNull` (NULL), `columnValuesToBeBetween` (границы суммы), `tableCustomSQLQuery` (кастомный SQL) |
 | `parameterValues` | Параметры теста | `minValue`, а для SQL-теста — `strategy`, `operator`, `threshold`, `sqlExpression` |
 | `strategy: ROWS` | Стратегия сравнения по строкам | В `tableCustomSQLQuery`: запрос возвращает нарушения, тест проходит при `operator: "<="` и `threshold: "0"` |
-| `lineage` | Прослеживаемость | Вкладка Lineage в карточке таблицы; реализовано: `openmetadata/ingestion/dbt_metadata.yaml` (dbt-коннектор) и `scripts/enrich_metadata.py`; не проверено на Docker (TODO в `openmetadata/README.md`) |
+| `lineage` | Прослеживаемость | Вкладка Lineage в карточке таблицы; реализовано в конфигурации dbt-коннектора и enrichment-script; генерация ожидает `dbt-postgres` |
 | `glossary` (как сущность каталога) | Глоссарий в OpenMetadata | Сущность каталога для бизнес-терминов и их определений, связанных с колонками. TODO: в этом проекте через CLI/YAML не заводился — в `openmetadata/README.md` описания нет; источник терминов — этот файл |
-| Classification / Tag | Классификация и тег | Механизм разметки колонок (например, тип данных, чувствительность) в каталоге. Реализовано: домены/владельцы/тиры из `dbt meta` (`openmetadata/ingestion/dbt_metadata.yaml`) и тег `PII` на `src.clients` через `scripts/enrich_metadata.py`; не проверено на Docker (TODO в `openmetadata/README.md`) |
+| Classification / Tag | Классификация и тег | Механизм разметки колонок (например, тип данных, чувствительность) в каталоге. Конфигурация доменов/владельцев/тиров и тег `PII` добавлена; enrichment dry-run выполнен |
 | `JWT` (JSON Web Token) | Токен доступа к API | Ingestion и DQ-тесты ходят в API OpenMetadata по JWT; в YAML подставляется как `jwtToken: ${OM_JWT_TOKEN}` |
 | `OM_JWT_TOKEN` | Переменная окружения с токеном | Берётся через `export` (bash) или `$env:OM_JWT_TOKEN` (PowerShell); при 401 получить новый (`openmetadata/README.md` §3) |
 | `bot` / `ingestion-bot` | Служебный аккаунт для ingestion | Токен можно выпустить в UI: Settings → Bots → ingestion-bot → Generate Token; в compose — `AUTHORIZER_INGESTION_PRINCIPALS: [ingestion-bot]` |
@@ -197,7 +197,7 @@
 | `openmetadata-migrate` | One-shot миграция схемы каталога | Сервис `openmetadata-migrate`, команда `./bootstrap/openmetadata-ops.sh migrate`, завершается с кодом 0 |
 | `healthcheck` | Проверка готовности сервиса | `openmetadata-server` проверяется по `http://localhost:8586/healthcheck`; каталог считается готовым при `healthy` |
 | Description | Описание объекта в каталоге | Берётся из `COMMENT ON` (`Bases/04_metadata.sql`) при ingestion |
-| `openmetadata-ingestion` | Контейнер для CLI | Держится «спящим» (`sleep infinity`), потому что Airflow в тренировочный стек не входит; пайплайны из UI не работают |
+| `openmetadata-ingestion` | Контейнер для CLI | Держится «спящим» (`sleep infinity`), потому что Airflow в демонстрационный стек не входит; пайплайны из UI не работают |
 
 ## 8. Банковская предметная область
 
@@ -234,9 +234,9 @@
 | `docker compose` | Оркестрация контейнеров | `docker compose -f docker-compose.training.yml up -d --build` — основной стек; отдельный файл `docker-compose.openmetadata.yml` — каталог метаданных |
 | Service | Сервис compose-файла | `postgres`, `superset`, `openmetadata-postgres`, `openmetadata-elasticsearch`, `openmetadata-migrate`, `openmetadata-server`, `openmetadata-ingestion` |
 | `container_name` | Имя контейнера | `bank-dwh-training`, `bank-dwh-superset`, `openmetadata-postgres`, `openmetadata-elasticsearch`, `openmetadata-migrate`, `openmetadata-server`, `openmetadata-ingestion` |
-| Volume | Том с данными | `bank_dwh_training_data` (тренировочная БД), `om_pg_data` и `om_es_data` (метаданные и поиск OpenMetadata); `down -v` соответствующего compose-файла удаляет его тома |
+| Volume | Том с данными | `bank_dwh_training_data` (демонстрационная БД), `om_pg_data` и `om_es_data` (метаданные и поиск OpenMetadata); `down -v` соответствующего compose-файла удаляет его тома |
 | Bind mount | Монтирование каталога с хоста | `./Bases/01_init_bank_dwh.sql` → `/docker-entrypoint-initdb.d/...`, `./Superset/superset_data`, `./Superset/superset_logs`, `./openmetadata/ingestion`, `./openmetadata/tests` (только чтение) |
-| Network | Сеть Docker | `bank_dwh_training_default` — default-сеть тренировочного стека; в `docker-compose.openmetadata.yml` подключена как external-сеть `bank-dwh-net` |
+| Network | Сеть Docker | `bank_dwh_training_default` — default-сеть демонстрационного стека; в `docker-compose.openmetadata.yml` подключена как external-сеть `bank-dwh-net` |
 | `healthcheck` | Проверка готовности | `pg_isready -U trainee -d bank_dwh_training` у `postgres`, проверка кластера Elasticsearch, `/healthcheck` у `openmetadata-server` |
 | `depends_on` | Порядок запуска сервисов | Условия `service_healthy` (postgres, elasticsearch, openmetadata-server) и `service_completed_successfully` (миграция перед сервером) |
 | One-shot сервис | Сервис, отрабатывающий один раз | `openmetadata-migrate` (`restart: "no"`): мигрирует схему и завершается с кодом 0 |
@@ -262,7 +262,7 @@
 | `ADR` (Architecture Decision Record) | Запись архитектурного решения | В этом проекте ADR-файлов **нет**: решения фиксируются в `SPEC.md` и комментариях в коде/SQL (`Bases/01_init_bank_dwh.sql`, `Bases/04_metadata.sql`, compose-файлы) |
 | `TODO` | Открытый вопрос / незакрытое решение | Единый способ фиксировать сомнения: `TODO` в `README.md`, `openmetadata/README.md`, `Bases/04_metadata.sql`, YAML и compose. Если факта нет — пишем `TODO: ...` и не угадываем (`AGENTS.md`) |
 | `AGENTS.md` | Правила работы агента в репозитории | Что можно и нельзя менять, стиль комментариев (русский), запрет `latest` и запуска `docker`/`psql`/`python` при подготовке правок |
-| `DATA_QUALITY.md` | Документ о качестве данных | Измерения DQ, правила, учебные дефекты и пороги (создаётся параллельно) |
+| `DATA_QUALITY.md` | Документ о качестве данных | Измерения DQ, правила, демонстрационные дефекты и пороги (создаётся параллельно) |
 | `DATA_GOVERNANCE.md` | Документ об управлении данными | Роли, Data Contract, процессы, lineage (создаётся параллельно) |
 
 ## Ссылки
