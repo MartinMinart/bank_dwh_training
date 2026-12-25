@@ -296,6 +296,7 @@ git push
 | Документ | Содержание |
 |---|---|
 | [docs/DATA_GOVERNANCE.md](docs/DATA_GOVERNANCE.md) | Управление данными: принципы, роли, домены, процессы, data lineage, data contract |
+| [docs/REBUILD.md](docs/REBUILD.md) | Пошаговое безопасное пересоздание Superset, OpenMetadata, dbt и DQ-окружения |
 | [docs/DATA_QUALITY.md](docs/DATA_QUALITY.md) | Правила качества данных: измерения, обязательные поля, коды и диапазоны, демонстрационные дефекты, SQL-проверки |
 | [docs/GLOSSARY.md](docs/GLOSSARY.md) | Словарь терминов: таблицы, поля, DWH, SQL, DQ, OpenMetadata, банковская предметная область |
 | [docs/INCIDENT_PLAYBOOK.md](docs/INCIDENT_PLAYBOOK.md) | Инцидент-плейбук DQ FAIL: триггер, действия, эскалация, RCA |
